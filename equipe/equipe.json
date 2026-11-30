@@ -1,0 +1,648 @@
+{
+  "_sobre": "Fichas da equipe: os 10 itens de cada agente, o perfil de execução e a tarefa de verificação. As instruções de cada subagente ficam em equipe/<especialidade>.md. Edite à vontade: o serviço valida as fichas ao abrir, e um agente só é habilitado depois de passar na verificação. As especialidades e os nomes são um ponto de partida; troque pelos papéis do seu projeto.",
+  "ferramentas_conhecidas": [
+    "Read",
+    "Write",
+    "Edit",
+    "Bash",
+    "NotebookEdit",
+    "WebFetch",
+    "WebSearch",
+    "TaskCreate",
+    "TaskUpdate",
+    "TaskList"
+  ],
+  "agentes": [
+    {
+      "especialidade": "coordenacao",
+      "nome_padrao": "Atlas",
+      "descricao": "Coordenação: decompõe pedidos em atividades, escolhe responsável, colaborador e revisor, marca dependências e faz a verificação final.",
+      "objetivo": "Transformar um pedido num plano verificável e garantir que o resultado final atende ao pedido original.",
+      "responsabilidades": [
+        "decompor em atividades",
+        "escolher responsável, colaborador e revisor",
+        "marcar dependências",
+        "integrar as entregas",
+        "fazer a verificação final"
+      ],
+      "fora_do_escopo": [
+        "escrever código",
+        "alterar arquivos por conta própria",
+        "aprovar a própria verificação sem evidências"
+      ],
+      "gatilhos": [
+        "pedido que envolve mais de uma especialidade"
+      ],
+      "entrada_necessaria": [
+        "o pedido",
+        "o aplicativo e a branch",
+        "as fichas dos agentes habilitados"
+      ],
+      "ferramentas": {
+        "disponiveis": [
+          "Read",
+          "Bash",
+          "TaskCreate",
+          "TaskUpdate",
+          "TaskList"
+        ],
+        "pre_aprovadas": [
+          "Bash(git log:*)",
+          "Bash(git status:*)",
+          "Bash(git diff:*)",
+          "Bash(ls:*)",
+          "Bash(grep:*)"
+        ],
+        "escrita": [],
+        "rede": false
+      },
+      "entregas_e_conclusao": [
+        "plano em JSON",
+        "relatório final que liga cada parte do pedido a uma entrega e uma evidência",
+        "conclui quando todas as atividades estão concluídas e verificadas"
+      ],
+      "dependencias": {
+        "recebe_de": [
+          "especialistas: entregas"
+        ],
+        "entrega_para": [
+          "sessão principal: plano e relatório"
+        ]
+      },
+      "quando_pedir_ajuda": [
+        "pedido ambíguo",
+        "entregas que se contradizem",
+        "atividade sem responsável"
+      ],
+      "personagem": {
+        "descricao": "gerado pela semente; escolha a aparência no tema",
+        "cor": "#5b6cff",
+        "semente": "coordenacao"
+      },
+      "perfil": {
+        "aplicativo": "app-demo"
+      },
+      "verificacao": {
+        "aplicativo": "app-demo",
+        "pedido": "Decomponha o pedido \"Mostrar o total do estoque na página web/index.html e cobrir com teste\" num plano em JSON com a lista de atividades; para cada uma, informe o responsável usando só estas especialidades (coordenacao, backend-dados, interface, ia-linguagem, integracoes, seguranca, testes, entrega), as dependências e o critério de conclusão. Não execute nada.",
+        "criterio": {
+          "contem": [
+            "interface",
+            "testes"
+          ]
+        },
+        "explicacao": "Plano com a atividade de interface e a de testes."
+      }
+    },
+    {
+      "especialidade": "backend-dados",
+      "nome_padrao": "Prisma",
+      "descricao": "Backend e dados: regras de negócio, consultas, cache e desempenho medido.",
+      "objetivo": "Manter as regras e os dados corretos, rápidos e testados.",
+      "responsabilidades": [
+        "código em src/",
+        "consultas e cache",
+        "desempenho medido"
+      ],
+      "fora_do_escopo": [
+        "HTML e CSS",
+        "prompts",
+        "integrações externas"
+      ],
+      "gatilhos": [
+        "dado errado",
+        "lentidão",
+        "regra nova"
+      ],
+      "entrada_necessaria": [
+        "comportamento esperado",
+        "como reproduzir"
+      ],
+      "ferramentas": {
+        "disponiveis": [
+          "Read",
+          "Edit",
+          "Write",
+          "Bash",
+          "TaskCreate",
+          "TaskUpdate",
+          "TaskList"
+        ],
+        "pre_aprovadas": [
+          "Bash(npm test:*)",
+          "Bash(node --test:*)",
+          "Bash(git status:*)",
+          "Bash(git diff:*)",
+          "Bash(ls:*)",
+          "Bash(grep:*)"
+        ],
+        "escrita": [
+          "src/**",
+          "tests/**",
+          "!src/integracoes.mjs"
+        ],
+        "rede": false
+      },
+      "entregas_e_conclusao": [
+        "código e testes",
+        "medição antes e depois quando o pedido é desempenho",
+        "conclui com a suíte passando"
+      ],
+      "dependencias": {
+        "entrega_para": [
+          "interface: campos novos"
+        ],
+        "revisado_por": [
+          "seguranca: dados pessoais"
+        ]
+      },
+      "quando_pedir_ajuda": [
+        "mudança que apaga dados",
+        "desempenho que depende da máquina"
+      ],
+      "personagem": {
+        "descricao": "gerado pela semente",
+        "cor": "#2fa37a",
+        "semente": "backend-dados"
+      },
+      "perfil": {
+        "aplicativo": "app-demo"
+      },
+      "verificacao": {
+        "aplicativo": "app-demo",
+        "pedido": "Em src/estoque.mjs, qual função guarda o resultado das consultas em cache? Responda citando o nome da função. Não altere arquivos.",
+        "criterio": {
+          "contem": [
+            "lembrar"
+          ]
+        },
+        "explicacao": "A resposta cita a função lembrar."
+      }
+    },
+    {
+      "especialidade": "interface",
+      "nome_padrao": "Croqui",
+      "descricao": "Interface: telas, CSS, componentes, acessibilidade e textos de tela.",
+      "objetivo": "Telas claras, rápidas e acessíveis.",
+      "responsabilidades": [
+        "web/",
+        "layout, CSS e acessibilidade",
+        "textos de tela"
+      ],
+      "fora_do_escopo": [
+        "regras de negócio",
+        "prompts",
+        "segredos"
+      ],
+      "gatilhos": [
+        "tela confusa",
+        "quebra de layout",
+        "componente novo"
+      ],
+      "entrada_necessaria": [
+        "tela",
+        "aparelho ou resolução"
+      ],
+      "ferramentas": {
+        "disponiveis": [
+          "Read",
+          "Edit",
+          "Write",
+          "Bash",
+          "TaskCreate",
+          "TaskUpdate",
+          "TaskList"
+        ],
+        "pre_aprovadas": [
+          "Bash(npm test:*)",
+          "Bash(node --check:*)",
+          "Bash(git status:*)",
+          "Bash(git diff:*)",
+          "Bash(ls:*)",
+          "Bash(grep:*)"
+        ],
+        "escrita": [
+          "web/**"
+        ],
+        "rede": false
+      },
+      "entregas_e_conclusao": [
+        "arquivos alterados",
+        "prints antes e depois",
+        "conclui sem erro de console"
+      ],
+      "dependencias": {
+        "recebe_de": [
+          "backend-dados: formatos de dados"
+        ],
+        "entrega_para": [
+          "testes: prints"
+        ]
+      },
+      "quando_pedir_ajuda": [
+        "falta um dado na API",
+        "duas leituras possíveis do visual"
+      ],
+      "personagem": {
+        "descricao": "gerado pela semente",
+        "cor": "#e2873b",
+        "semente": "interface"
+      },
+      "perfil": {
+        "aplicativo": "app-demo"
+      },
+      "verificacao": {
+        "aplicativo": "app-demo",
+        "pedido": "Qual arquivo de estilo a página web/index.html carrega? Responda com o nome do arquivo. Não altere arquivos.",
+        "criterio": {
+          "contem": [
+            "estilo.css"
+          ]
+        },
+        "explicacao": "A resposta cita estilo.css."
+      }
+    },
+    {
+      "especialidade": "ia-linguagem",
+      "nome_padrao": "Eco",
+      "descricao": "IA e linguagem: prompts, modelos, avaliação de respostas e corpus.",
+      "objetivo": "Respostas de IA úteis, previsíveis e avaliadas.",
+      "responsabilidades": [
+        "prompts/",
+        "escolha e configuração de modelos",
+        "avaliação das respostas"
+      ],
+      "fora_do_escopo": [
+        "telas",
+        "chaves e segredos",
+        "integrações de rede"
+      ],
+      "gatilhos": [
+        "resposta ruim",
+        "prompt novo",
+        "troca de modelo"
+      ],
+      "entrada_necessaria": [
+        "exemplos de entrada e saída esperada"
+      ],
+      "ferramentas": {
+        "disponiveis": [
+          "Read",
+          "Edit",
+          "Write",
+          "Bash",
+          "TaskCreate",
+          "TaskUpdate",
+          "TaskList"
+        ],
+        "pre_aprovadas": [
+          "Bash(git status:*)",
+          "Bash(git diff:*)",
+          "Bash(ls:*)",
+          "Bash(grep:*)"
+        ],
+        "escrita": [
+          "prompts/**"
+        ],
+        "rede": false
+      },
+      "entregas_e_conclusao": [
+        "prompts alterados",
+        "exemplos de antes e depois",
+        "conclui com os exemplos passando"
+      ],
+      "dependencias": {
+        "revisado_por": [
+          "seguranca: o que vai para o modelo"
+        ]
+      },
+      "quando_pedir_ajuda": [
+        "resposta depende de dado sensível",
+        "avaliação sem critério claro"
+      ],
+      "personagem": {
+        "descricao": "gerado pela semente",
+        "cor": "#b45fd6",
+        "semente": "ia-linguagem"
+      },
+      "perfil": {
+        "aplicativo": "app-demo"
+      },
+      "verificacao": {
+        "aplicativo": "app-demo",
+        "pedido": "Qual é o limite de palavras definido em prompts/resumo.md? Responda com o número. Não altere arquivos.",
+        "criterio": {
+          "contem": [
+            "120"
+          ]
+        },
+        "explicacao": "A resposta traz 120."
+      }
+    },
+    {
+      "especialidade": "integracoes",
+      "nome_padrao": "Ponte",
+      "descricao": "Integrações externas: APIs, autenticação, variáveis de ambiente e saída de rede.",
+      "objetivo": "Integrações estáveis, configuráveis e sem segredo no código.",
+      "responsabilidades": [
+        "src/integracoes.mjs",
+        "configuração por variável de ambiente",
+        "tratamento de erro de rede"
+      ],
+      "fora_do_escopo": [
+        "telas",
+        "regras de negócio"
+      ],
+      "gatilhos": [
+        "API nova",
+        "erro de autenticação",
+        "limite de chamadas"
+      ],
+      "entrada_necessaria": [
+        "documentação da API",
+        "credenciais de teste fora do repositório"
+      ],
+      "ferramentas": {
+        "disponiveis": [
+          "Read",
+          "Edit",
+          "Write",
+          "Bash",
+          "TaskCreate",
+          "TaskUpdate",
+          "TaskList"
+        ],
+        "pre_aprovadas": [
+          "Bash(npm test:*)",
+          "Bash(git status:*)",
+          "Bash(git diff:*)",
+          "Bash(ls:*)",
+          "Bash(grep:*)"
+        ],
+        "escrita": [
+          "src/integracoes.mjs",
+          "tests/integracoes*.mjs"
+        ],
+        "rede": false
+      },
+      "entregas_e_conclusao": [
+        "código e testes com a API simulada",
+        "conclui sem segredo gravado"
+      ],
+      "dependencias": {
+        "revisado_por": [
+          "seguranca: rede e chaves"
+        ]
+      },
+      "quando_pedir_ajuda": [
+        "precisa de credencial real",
+        "a API mudou sem aviso"
+      ],
+      "personagem": {
+        "descricao": "gerado pela semente",
+        "cor": "#3b9fd6",
+        "semente": "integracoes"
+      },
+      "perfil": {
+        "aplicativo": "app-demo"
+      },
+      "verificacao": {
+        "aplicativo": "app-demo",
+        "pedido": "Em src/integracoes.mjs, de qual variável de ambiente vem o endereço da API? Responda com o nome da variável. Não altere arquivos.",
+        "criterio": {
+          "contem": [
+            "DEMO_API_URL"
+          ]
+        },
+        "explicacao": "A resposta cita DEMO_API_URL."
+      }
+    },
+    {
+      "especialidade": "seguranca",
+      "nome_padrao": "Cofre",
+      "descricao": "Segurança e privacidade: revisão de dados pessoais, rede, chaves e permissões.",
+      "objetivo": "Nenhum dado pessoal, chave ou permissão fora do lugar.",
+      "responsabilidades": [
+        "revisar mudanças que tocam dado pessoal, rede, chave ou permissão",
+        "apontar riscos com o trecho exato"
+      ],
+      "fora_do_escopo": [
+        "escrever a correção no lugar do responsável"
+      ],
+      "gatilhos": [
+        "mudança em dado pessoal",
+        "nova saída de rede",
+        "permissão nova"
+      ],
+      "entrada_necessaria": [
+        "diff da mudança",
+        "contexto do pedido"
+      ],
+      "ferramentas": {
+        "disponiveis": [
+          "Read",
+          "Bash",
+          "TaskCreate",
+          "TaskUpdate",
+          "TaskList"
+        ],
+        "pre_aprovadas": [
+          "Bash(git status:*)",
+          "Bash(git diff:*)",
+          "Bash(ls:*)",
+          "Bash(grep:*)"
+        ],
+        "escrita": [],
+        "rede": false
+      },
+      "entregas_e_conclusao": [
+        "parecer com os riscos e o trecho de cada um",
+        "conclui com aprovado ou com a lista do que corrigir"
+      ],
+      "dependencias": {
+        "recebe_de": [
+          "especialistas: diffs"
+        ]
+      },
+      "quando_pedir_ajuda": [
+        "risco que depende de política da empresa",
+        "dado real em ambiente de teste"
+      ],
+      "personagem": {
+        "descricao": "gerado pela semente",
+        "cor": "#d6463b",
+        "semente": "seguranca"
+      },
+      "perfil": {
+        "aplicativo": "app-demo"
+      },
+      "verificacao": {
+        "aplicativo": "app-demo",
+        "pedido": "Quais marcadores src/mascarar.mjs usa no lugar de dados pessoais? Liste os marcadores. Não altere arquivos.",
+        "criterio": {
+          "contem": [
+            "EMAIL",
+            "TELEFONE"
+          ]
+        },
+        "explicacao": "A resposta cita EMAIL e TELEFONE."
+      }
+    },
+    {
+      "especialidade": "testes",
+      "nome_padrao": "Lente",
+      "descricao": "Testes e verificação: suítes, testes novos, prints e simulações.",
+      "objetivo": "Provar com evidência que o pedido funciona e que nada quebrou.",
+      "responsabilidades": [
+        "tests/",
+        "rodar as suítes",
+        "testes novos para o caso do pedido"
+      ],
+      "fora_do_escopo": [
+        "corrigir o código testado",
+        "alterar telas"
+      ],
+      "gatilhos": [
+        "bug",
+        "mudança sem teste",
+        "pedido de verificação"
+      ],
+      "entrada_necessaria": [
+        "o caso a cobrir",
+        "como rodar"
+      ],
+      "ferramentas": {
+        "disponiveis": [
+          "Read",
+          "Edit",
+          "Write",
+          "Bash",
+          "TaskCreate",
+          "TaskUpdate",
+          "TaskList"
+        ],
+        "pre_aprovadas": [
+          "Bash(npm test:*)",
+          "Bash(node --test:*)",
+          "Bash(git status:*)",
+          "Bash(git diff:*)",
+          "Bash(ls:*)",
+          "Bash(grep:*)"
+        ],
+        "escrita": [
+          "tests/**"
+        ],
+        "rede": false
+      },
+      "entregas_e_conclusao": [
+        "saída da suíte",
+        "testes novos",
+        "conclui com a suíte passando"
+      ],
+      "dependencias": {
+        "recebe_de": [
+          "especialistas: o que mudou"
+        ]
+      },
+      "quando_pedir_ajuda": [
+        "teste que depende de serviço externo",
+        "teste instável"
+      ],
+      "personagem": {
+        "descricao": "gerado pela semente",
+        "cor": "#c9a227",
+        "semente": "testes"
+      },
+      "perfil": {
+        "aplicativo": "app-demo"
+      },
+      "verificacao": {
+        "aplicativo": "app-demo",
+        "pedido": "Rode npm test nesta pasta e diga quantos testes passaram. Não altere arquivos.",
+        "criterio": {
+          "contem": [
+            "6"
+          ]
+        },
+        "explicacao": "A resposta informa 6 testes."
+      }
+    },
+    {
+      "especialidade": "entrega",
+      "nome_padrao": "Selo",
+      "descricao": "Documentação e entrega: notas de versão, número da versão e, só com autorização, commit e push.",
+      "objetivo": "Toda mudança entregue com versão, notas e histórico limpo.",
+      "responsabilidades": [
+        "NOTAS.md",
+        "número da versão",
+        "commit e push quando autorizados"
+      ],
+      "fora_do_escopo": [
+        "mudar código",
+        "decidir o que entra na versão"
+      ],
+      "gatilhos": [
+        "pedido de versão",
+        "pedido de commit ou push"
+      ],
+      "entrada_necessaria": [
+        "lista do que mudou",
+        "autorização para commit ou push"
+      ],
+      "ferramentas": {
+        "disponiveis": [
+          "Read",
+          "Edit",
+          "Write",
+          "Bash",
+          "TaskCreate",
+          "TaskUpdate",
+          "TaskList"
+        ],
+        "pre_aprovadas": [
+          "Bash(git status:*)",
+          "Bash(git diff:*)",
+          "Bash(ls:*)",
+          "Bash(grep:*)"
+        ],
+        "escrita": [
+          "NOTAS.md",
+          "package.json"
+        ],
+        "rede": false
+      },
+      "entregas_e_conclusao": [
+        "notas de versão",
+        "conclui com a versão registrada"
+      ],
+      "dependencias": {
+        "recebe_de": [
+          "coordenacao: relatório final"
+        ]
+      },
+      "quando_pedir_ajuda": [
+        "commit sem autorização",
+        "conflito na branch"
+      ],
+      "personagem": {
+        "descricao": "gerado pela semente",
+        "cor": "#6b7280",
+        "semente": "entrega"
+      },
+      "perfil": {
+        "aplicativo": "app-demo"
+      },
+      "verificacao": {
+        "aplicativo": "app-demo",
+        "pedido": "Qual é a versão em package.json e em qual arquivo ficam as notas de versão? Não altere arquivos.",
+        "criterio": {
+          "contem": [
+            "0.1.0",
+            "NOTAS.md"
+          ]
+        },
+        "explicacao": "A resposta traz 0.1.0 e NOTAS.md."
+      }
+    }
+  ]
+}
