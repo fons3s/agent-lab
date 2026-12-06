@@ -1,7 +1,7 @@
 {
   "name": "agent-lab",
-  "version": "0.1.0",
-  "description": "Agent Company: um modelo neutro para orquestrar agentes do Claude Code com permissões, ganchos, diário de eventos, métricas e um mundo em pixel art.",
+  "version": "0.2.0",
+  "description": "Agent Company: instalador de um ambiente próprio para orquestrar agentes do Claude Code com permissões, ganchos, diário de eventos, métricas e um mundo em pixel art.",
   "type": "module",
   "license": "MIT",
   "private": true,
@@ -10,6 +10,9 @@
     "start": "node servico/servidor.mjs",
     "teste-falso": "node servico/servidor.mjs --falso",
     "ganchos": "node servico/instalar-ganchos.mjs",
+    "ambiente": "node servico/ambiente/cli.mjs",
+    "doutor": "node servico/ambiente/doutor.mjs",
+    "componentes": "node servico/ambiente/componentes.mjs",
     "test": "node --test tests/*.test.mjs"
   }
 }

@@ -19,11 +19,13 @@ export class Empresa {
   // Registra e aplica. Eventos com o mesmo id ou a mesma chave de deduplicação são descartados.
   registrar(ev) {
     if (this.fechada) return null; // serviço encerrado: nada mais entra no diário
-    const e = { id: ev.id || novoId("ev"), em: ev.em || this.relogio(), seq: ++this.seq, ...ev };
-    const chave = e.chave || e.id;
+    const id = ev.id || novoId("ev");
+    const chave = ev.chave || id;
     if (this.vistos.has(chave)) return null;
-    this.vistos.add(chave);
+    const e = { ...ev, id, em: ev.em ?? this.relogio(), seq: this.seq + 1 };
     if (this.diario) appendFileSync(this.diario, JSON.stringify(e) + "\n");
+    this.vistos.add(chave);
+    this.seq = e.seq;
     this.aplicar(e);
     this.aoMudar(e, this);
     return e;
@@ -56,6 +58,11 @@ export class Empresa {
       case "sessao_iniciada": if (x) { x.sessao = e.sessao; x.estado = "executando"; x.inicio = e.em; x.modelo = e.modelo || null; x.incerto = false; }
         if (e.sessao) this.sessoes.set(e.sessao, { id: e.sessao, origem: e.origem || x?.origem || "jogo", controlada: (e.origem || x?.origem) !== "terminal", ultima: e.em, cwd: e.cwd || null });
         break;
+      case "atividade": if (x) {
+        const j = e.subagente && x.ajudantes.find(a => a.subagente === e.subagente);
+        if (j && j.fase !== "fim") j.ultima = e.em;
+        x.incerto = false;
+      } break;
       case "ferramenta": if (x && e.subagente) { const j = x.ajudantes.find(a => a.subagente === e.subagente); if (j) { j.ferramentas = (j.ferramentas || 0) + 1; j.ultimaFerramenta = e.nome; j.ultima = e.em; } }
         if (x && e.subagente && FINAIS.has(x.estado)) break;
         if (x) { x.ferramentas.push({ nome: e.nome, em: e.em, subagente: e.subagente || undefined }); if (x.estado === "aguardando_autorizacao" && !this.pendentes(x.id).length) x.estado = "executando"; x.incerto = false; } break;
@@ -77,6 +84,7 @@ export class Empresa {
         // Liga o "chamado" pela ferramenta Agent (uso) ao subagente que de fato começou (SubagentStart, id do subagente).
         let j = x.ajudantes.find(a => (e.uso && a.uso === e.uso) || (e.subagente && a.subagente === e.subagente));
         if (!j && e.subagente && e.fase === "inicio") j = x.ajudantes.find(a => !a.subagente && a.especialidade === e.especialidade && a.fase === "chamado");
+        if (j?.fase === "fim" && j.subagente) break;
         if (j) { if (!(e.soSemVinculo && j.subagente)) j.fase = e.fase; if (e.subagente) j.subagente = e.subagente; j.ultima = e.em; if (e.fase === "fim" && !(e.soSemVinculo && j.subagente)) j.fim = e.em; }
         else x.ajudantes.push({ agente: e.agente || null, especialidade: e.especialidade || null, uso: e.uso || null, subagente: e.subagente || null, fase: e.fase, em: e.em, ultima: e.em, fim: e.fase === "fim" ? e.em : null, ferramentas: 0 });
       } break;
@@ -93,7 +101,12 @@ export class Empresa {
   sessaoOcupada(sessao) { return !!sessao && [...this.execucoes.values()].some(x => x.sessao === sessao && !FINAIS.has(x.estado) && x.estado !== "na_fila"); }
 
   publico() {
-    const exec = [...this.execucoes.values()].sort((a, b) => b.criada - a.criada).slice(0, 60);
+    const ordenadas = [...this.execucoes.values()].reverse().sort((a, b) => b.criada - a.criada);
+    const sessoesAtivas = new Set([...this.sessoes.values()].filter(s => s.fim == null).map(s => s.id));
+    const exec = ordenadas.filter((x, i) => {
+      const ultimaDaSessao = sessoesAtivas.delete(x.sessao);
+      return i < 60 || ultimaDaSessao || !FINAIS.has(x.estado) || x.ajudantes.some(a => a.fase !== "fim");
+    });
     return { estacoes: this.estacoes, fila: this.fila, execucoes: exec, sessoes: [...this.sessoes.values()], autorizacoes: [...this.autorizacoes.values()].filter(a => a.estado === "pendente"), limite: this.limite };
   }
 }

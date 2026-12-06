@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import { LEITURA } from "./ambiente/autonomia.mjs";
 
 const LIMITE = /usage limit|limit reached|limite de uso|rate[_ ]limit|5-hour limit|weekly limit/i;
 
@@ -27,8 +28,9 @@ export function comandoClaude() {
 }
 
 export class Executor {
-  constructor({ empresa, claude = comandoClaude(), pasta, dados, url, token, mcp, modoPermissao = "default", ferramentas = process.env.AGENTCO_FERRAMENTAS || FERRAMENTAS }) {
-    Object.assign(this, { empresa, claude, pasta, dados, url, token, mcp, modoPermissao, ferramentas });
+  constructor({ empresa, claude = comandoClaude(), pasta, dados, url, token, mcp, modoPermissao = "default", autonomia, ferramentas = process.env.AGENTCO_FERRAMENTAS || FERRAMENTAS }) {
+    if (autonomia || String(modoPermissao).trim().toLowerCase() === "bypasspermissions") modoPermissao = "default";
+    Object.assign(this, { empresa, claude, pasta, dados, url, token, mcp, modoPermissao, autonomia, ferramentas });
     this.processos = new Map();
     mkdirSync(join(dados, "mcp"), { recursive: true }); mkdirSync(pasta, { recursive: true });
   }
@@ -38,16 +40,25 @@ export class Executor {
     writeFileSync(cfg, JSON.stringify({ mcpServers: { agentco: { command: process.execPath, args: [this.mcp], env: { AGENTCO_URL: this.url, AGENTCO_TOKEN: this.token, AGENTCO_EXECUCAO: x.id } } } }));
     // O pedido vai pela entrada padrão, não como argumento: evita problema de aspas no Windows e de tamanho de linha de comando.
     // --strict-mcp-config: só o servidor de permissão do serviço. Os conectores da conta claude.ai (Docs etc.) não entram nos agentes.
+    const nivel = perfil?.autonomia ?? this.autonomia?.nivel;
+    const negadas = this.autonomia?.sempreNegar ?? [];
+    const ferramentas = nivel === "observar" ? LEITURA.join(",") : this.ferramentas;
     const a = ["-p", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--mcp-config", cfg, "--permission-prompt-tool", "mcp__agentco__autorizar",
-      "--permission-mode", this.modoPermissao, "--tools", this.ferramentas];
+      "--permission-mode", this.modoPermissao, "--tools", ferramentas];
+    if (this.autonomia) a.push("--setting-sources", "");
+    if (negadas.length) a.push("--disallowedTools", ...negadas);
     // Agente da equipe: a sessão roda como o subagente (mesma definição instalada em ~/.claude/agents), com os comandos
     // pré-aprovados da ficha. Tudo o mais passa pela autorização do serviço.
     if (perfil) {
       const def = join(this.dados, "mcp", x.id + "-agente.json");
-      writeFileSync(def, JSON.stringify(perfil.definicao));
+      const definicao = nivel === "observar" ? Object.fromEntries(Object.entries(perfil.definicao).map(([nome, agente]) =>
+        [nome, { ...agente, tools: agente.tools.filter(ferramenta => LEITURA.includes(ferramenta)) }])) : perfil.definicao;
+      writeFileSync(def, JSON.stringify(definicao));
       a.push("--agents", def, "--agent", perfil.especialidade);
       for (const extra of perfil.extras || []) a.push("--add-dir", extra);
-      if (perfil.pre_aprovadas?.length) a.push("--allowedTools", perfil.pre_aprovadas.join(","));
+      // Com ambiente, nada é liberado aqui: o serviço avalia o comando inteiro e o caminho real.
+      const permitidas = this.autonomia ? [] : perfil.pre_aprovadas ?? [];
+      if (permitidas.length) a.push("--allowedTools", permitidas.join(","));
     }
     if (x.sessao) a.push("--resume", x.sessao);
     return a;

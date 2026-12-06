@@ -1,0 +1,98 @@
+{
+  "versao": 1,
+  "uso": {
+    "tipo": "conteudo",
+    "descricao": "Preparar e revisar conteúdo",
+    "projetos": "~/projetos"
+  },
+  "agentes": [
+    {
+      "id": "redacao",
+      "nome": "Redação",
+      "modelo": "generico",
+      "faz": [
+        "Revisar textos e conferir o tom"
+      ],
+      "naoFaz": [
+        "Publicar conteúdo"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "textos/**"
+      ],
+      "autonomia": "perguntar"
+    },
+    {
+      "id": "edicao",
+      "nome": "Edição",
+      "modelo": "generico",
+      "faz": [
+        "Organizar pautas e preparar versões para revisão"
+      ],
+      "naoFaz": [
+        "Aprovar a versão final"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "pautas/**"
+      ],
+      "autonomia": "perguntar"
+    },
+    {
+      "id": "checagem",
+      "nome": "Checagem",
+      "modelo": "generico",
+      "faz": [
+        "Conferir fontes e registrar correções factuais"
+      ],
+      "naoFaz": [
+        "Reescrever a voz do autor"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "checagem/**"
+      ],
+      "autonomia": "perguntar"
+    }
+  ],
+  "aparencia": {
+    "nome": "Meu Espaço",
+    "placa": "MEU ESPAÇO",
+    "tema": "neutro",
+    "semente": "meu-espaco",
+    "cores": {
+      "fundo": "#f7f8fa",
+      "superficie": "#ffffff",
+      "texto": "#2b2f36",
+      "destaque": "#915e51"
+    },
+    "icone": null,
+    "referencias": []
+  },
+  "telas": {
+    "inicio": "mundo",
+    "ativas": [
+      "mundo",
+      "painel"
+    ],
+    "blocos": [
+      "autorizacoes",
+      "pedidos",
+      "equipe",
+      "desempenho",
+      "aparelhos"
+    ]
+  },
+  "autonomia": {
+    "nivel": "perguntar",
+    "execucoesParalelas": 2,
+    "sempreNegar": []
+  },
+  "componentes": {
+    "claude": true,
+    "codex": false,
+    "graphify": false,
+    "obsidian": false,
+    "tailscale": false
+  }
+}

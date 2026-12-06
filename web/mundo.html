@@ -22,7 +22,8 @@ a.botao:focus-visible, button:focus-visible { outline:2px solid var(--destaque);
 #ficha { position:fixed; right:16px; bottom:16px; width:min(300px, calc(100vw - 32px)); background:var(--painel); border:1px solid var(--linha); border-radius:10px; padding:10px 12px; }
 #ficha h2 { margin:0 0 4px; font-size:15px; } #ficha p { margin:4px 0; color:var(--fraco); font-size:13px; } #ficha button { position:absolute; top:6px; right:6px; }
 #aviso { position:fixed; inset:0; display:grid; place-items:center; padding:16px; }
-#aviso div { max-width:420px; background:var(--painel); border:1px solid var(--linha); border-radius:12px; padding:18px; }
+#aviso > div { max-width:420px; background:var(--painel); border:1px solid var(--linha); border-radius:12px; padding:18px; }
+#parearMundo { display:grid; gap:8px; margin-top:12px; }
 @media (max-width:640px) { #diario { max-height:18vh; } h1 { font-size:13px; white-space:nowrap; } #centro { display:none; } }
 </style>
 </head>
@@ -38,7 +39,14 @@ a.botao:focus-visible, button:focus-visible { outline:2px solid var(--destaque);
 </div>
 <div id="diario" aria-live="polite"><p>Aguardando eventos do serviço…</p></div>
 <div id="ficha" hidden></div>
-<div id="aviso" hidden><div id="avisoTexto"></div></div>
+<div id="aviso" hidden><div>
+  <p id="avisoTexto" role="status"></p>
+  <form id="parearMundo" autocomplete="off" hidden>
+    <label>Código <input name="codigo" maxlength="11" required autocapitalize="characters" spellcheck="false"></label>
+    <label>Nome do aparelho <input name="nome" maxlength="40"></label>
+    <button type="submit">Parear</button>
+  </form>
+</div></div>
 <script src="vendor/phaser-3.90.0.min.js"></script>
 <script type="module" src="mundo.js"></script>
 </body>

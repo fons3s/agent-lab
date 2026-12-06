@@ -1,8 +1,33 @@
 # Agent Company
 
-Um modelo neutro para montar a sua própria "empresa" de agentes do Claude Code: uma equipe com fichas, uma sessão principal que coordena, permissões que passam por você, um diário de eventos, métricas de desempenho, acesso remoto pareado e um mundo em pixel art que mostra quem está trabalhando.
+Instalador de um ambiente próprio de agentes do Claude Code. Você conta para a sua IA como quer trabalhar, ela escreve um arquivo com as suas escolhas (o **spec**) e o instalador monta o resto: equipe, aparência, telas, limites de autonomia e ferramentas.
 
-É um quebra-cabeça sem imagem: todas as peças já se encaixam e funcionam, mas a aparência, os nomes, os projetos e a equipe ficam por sua conta.
+O repositório é neutro de propósito. Nome, cores, personagens, papéis e projetos são seus e ficam fora dele, então atualizar o motor não apaga a sua personalização.
+
+## Instalar
+
+```sh
+git clone https://github.com/fons3s/agent-lab && cd agent-lab
+./instalar.sh        # confere a máquina e instala o Node se faltar
+claude               # e peça: "instale este ambiente"
+```
+
+No Windows, comece por `instalar.ps1`, que prepara o Ubuntu (WSL). O passo a passo está em `docs/INSTALAR.md`.
+
+> **Em teste.** O instalador foi testado no Ubuntu (WSL). Windows (`instalar.ps1`), macOS e a instalação automática de Codex, Obsidian, graphify e Tailscale ainda não passaram por teste real. Se algo falhar, abra uma issue.
+
+A IA pergunta, um bloco por vez: para que você vai usar, o que cada agente faz e não faz, nome e aparência (com as suas referências visuais), telas e controles, e o nível de autonomia. Depois mostra o plano e espera o seu sim.
+
+| Nível | O que acontece |
+|---|---|
+| `observar` | só lê o projeto |
+| `perguntar` | pede autorização para escrever (padrão) |
+| `equilibrado` | escreve nos arquivos da ficha; pergunta o resto |
+| `autonomo` | escreve nos arquivos da ficha; recusa o resto, sem perguntar |
+
+Quem aplica o nível é o serviço, a cada uso de ferramenta, e não um texto no prompt. O contrato completo está em `docs/AMBIENTE.md`.
+
+## Como funciona
 
 ```
             pedido (painel, celular ou terminal)
@@ -24,6 +49,9 @@ Um modelo neutro para montar a sua própria "empresa" de agentes do Claude Code:
 |---|---|---|
 | Orquestração | `servico/executor.mjs` | Roda o Claude Code em modo não interativo (`claude -p --output-format stream-json`), um processo por estação, com fila, limite do plano, cancelamento e retomada de sessão. |
 | Servidor MCP de permissões | `servico/mcp-permissao.mjs` | Servidor MCP por stdio usado em `--permission-prompt-tool`. Cada uso de ferramenta não pré-aprovado vira um pedido de autorização no painel. A ficha do agente nega antes de perguntar o que estiver fora dos arquivos dele. |
+| Ambiente | `servico/ambiente/`, `modelos/usos/` | Valida o spec, mostra o plano, gera equipe, tema e telas com recibo e cópia de segurança, confere e instala os componentes. |
+| Autonomia | `servico/ambiente/autonomia.mjs` | Decide permitir, perguntar ou negar cada uso de ferramenta, pelo nível, pela ficha e pelo caminho real do arquivo. |
+| Telas em sincronia | `web/ao-vivo.js` | Mundo e painel usam a mesma conexão, a mesma regra e o relógio do serviço. Uma queda aparece na tela. |
 | Equipe com fichas | `equipe/`, `servico/agentes.mjs` | 8 papéis com ficha de 10 itens (objetivo, escopo, ferramentas, arquivos que pode alterar, quando pedir ajuda…). Cada agente só é habilitado depois de passar numa tarefa de verificação só de leitura; aí vira subagente em `~/.claude/agents`. |
 | Ganchos | `servico/gancho.mjs`, `servico/instalar-ganchos.mjs` | Sessões que você abre no terminal aparecem no mundo: pedido, ferramentas, subagentes chamados, tarefas concluídas. |
 | Diário de eventos | `servico/estado.mjs` | Tudo é um evento acrescentado em `diario.jsonl`. O estado é reconstruído a partir dele, sem duplicar (cada evento tem chave). |
@@ -35,12 +63,12 @@ Um modelo neutro para montar a sua própria "empresa" de agentes do Claude Code:
 
 A ideia de RAG (busca em base local antes de responder) cabe no papel `ia-linguagem`, mas não vem implementada: depende do seu domínio.
 
-## Começar
+## Experimentar sem instalar
 
 Precisa de Node 20 ou mais novo e, para execuções reais, do Claude Code instalado e logado.
 
 ```sh
-npm test              # 39 testes com um Claude falso: rodam em qualquer máquina, sem internet
+npm test              # 81 testes com um Claude falso: rodam em qualquer máquina, sem internet
 npm run teste-falso   # serviço com o Claude falso, para ver o mundo e o painel sem gastar nada
 npm start             # serviço com o Claude Code de verdade
 npm run ganchos       # mostra o trecho de ganchos; com "-- --aplicar" instala com cópia de segurança
@@ -50,12 +78,16 @@ O terminal mostra o endereço com o token (`http://127.0.0.1:7700/#token=…`). 
 
 ## Personalizar
 
-Veja `docs/PERSONALIZAR.md`. Em resumo:
+Edite o spec e aplique de novo:
 
-1. **Aparência**: `web/tema.js` (nome, placa, cores). Troque `semente` ou use `?semente=qualquer-coisa` para sortear outra equipe. No painel, "Sortear personagens".
-2. **Equipe**: `equipe/equipe.json` e um `<especialidade>.md` por agente. Mude papéis, ferramentas, arquivos permitidos e a tarefa de verificação.
-3. **Projetos**: `AGENTCO_PROJETOS=/caminho` aponta para a pasta onde ficam os seus projetos; `perfil.aplicativo` diz qual é o de cada agente.
-4. **Fluxo**: `claude/skills/missao/SKILL.md`. Copie para `~/.claude/skills/missao/` e ajuste a tabela de projetos.
+```sh
+npm run ambiente -- exemplo software > ../meu-ambiente.json
+npm run ambiente -- plano ../meu-ambiente.json
+npm run ambiente -- aplicar ../meu-ambiente.json --sim
+npm run doutor
+```
+
+Reinicie o serviço depois de aplicar. Para trocar a arte dos personagens ou o cenário, veja `docs/PERSONALIZAR.md`.
 
 ## Configuração
 
@@ -63,6 +95,7 @@ Veja `docs/PERSONALIZAR.md`. Em resumo:
 |---|---|---|
 | `AGENTCO_PORTA` | `7700` | porta local (só `127.0.0.1`) |
 | `AGENTCO_PORTA_REMOTA` | porta + 1 | porta para o Funnel |
+| `AGENTCO_AMBIENTE` | `~/.agent-company/ambiente` | spec e arquivos gerados |
 | `AGENTCO_DADOS` | `~/.agent-company` | diário, aparelhos e token |
 | `AGENTCO_ESTACOES` | `2` | execuções em paralelo |
 | `AGENTCO_PROJETOS` | `exemplos/` | pasta dos projetos |
@@ -72,6 +105,8 @@ Veja `docs/PERSONALIZAR.md`. Em resumo:
 
 ## Documentos
 
+- `docs/INSTALAR.md`: Windows, Ubuntu e macOS, e como desfazer.
+- `docs/AMBIENTE.md`: o spec, a autonomia e os comandos.
 - `docs/ARQUITETURA.md`: o fluxo de um pedido, eventos e decisões de projeto.
 - `docs/PERSONALIZAR.md`: tema, personagens, equipe e projetos.
 - `docs/ACESSO_REMOTO.md`: pareamento, papéis e o que fica exposto.

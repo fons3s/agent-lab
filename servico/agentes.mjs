@@ -3,7 +3,7 @@
 // <dados>/agentes.json; as fichas-base ficam no repositório (equipe/equipe.json) e as instruções em equipe/<especialidade>.md.
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { novoId } from "./estado.mjs";
 
 export const ESTADOS = ["rascunho", "verificando", "habilitado", "pausado"];
@@ -18,6 +18,19 @@ export function casa(rel, padroes) {
   const re = p => new RegExp("^" + p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/?/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\u0000/g, ".*") + "$");
   const sim = padroes.filter(p => !p.startsWith("!")), nao = padroes.filter(p => p.startsWith("!")).map(p => p.slice(1));
   return sim.some(p => re(p).test(rel)) && !nao.some(p => re(p).test(rel));
+}
+
+export function negarAntes(perfil, ferramenta, entrada) {
+  if (!perfil) return null;
+  if (REDE.has(ferramenta) && !perfil.rede) return perfil.nome + " não tem acesso à rede na ficha.";
+  if (ESCRITA.has(ferramenta)) {
+    const alvo = entrada?.file_path || entrada?.notebook_path;
+    if (typeof alvo !== "string" || !alvo || alvo.includes("\0")) return "Escrita sem arquivo definido.";
+    const abs = isAbsolute(alvo) ? resolve(alvo) : resolve(perfil.pasta, alvo), rel = relative(perfil.pasta, abs).split(sep).join("/");
+    if (!rel || rel === ".." || rel.startsWith("../") || isAbsolute(rel)) return perfil.nome + " só escreve dentro de " + basename(perfil.pasta) + ". Arquivo pedido: " + alvo;
+    if (!casa(rel, perfil.escrita)) return perfil.nome + " não pode alterar " + rel + ". Arquivos permitidos na ficha: " + perfil.escrita.join(", ") + ". Se precisar, peça ao responsável ou amplie a ficha.";
+  }
+  return null;
 }
 
 /** Confere uma ficha: campos completos, ferramentas conhecidas, permissões coerentes com o escopo e sem "faz tudo". */
@@ -69,10 +82,10 @@ export function avaliar(criterio, x) {
 }
 
 export class Agentes {
-  constructor({ dados, raiz, projetos = process.env.AGENTCO_PROJETOS || join(raiz, "exemplos"), pastaSubagentes = process.env.AGENTCO_SUBAGENTES || join(homedir(), ".claude", "agents"), relogio = Date.now, aoMudar = () => {} }) {
-    Object.assign(this, { dados, raiz, projetos, pastaSubagentes, relogio, aoMudar });
+  constructor({ dados, raiz, ambiente, projetos = process.env.AGENTCO_PROJETOS || ambiente?.projetos || join(raiz, "exemplos"), pastaSubagentes = process.env.AGENTCO_SUBAGENTES || join(homedir(), ".claude", "agents"), relogio = Date.now, aoMudar = () => {} }) {
+    Object.assign(this, { dados, raiz, ambiente, projetos, pastaSubagentes, relogio, aoMudar });
     this.arquivo = join(dados, "agentes.json");
-    const base = JSON.parse(readFileSync(join(raiz, "equipe", "equipe.json"), "utf8"));
+    const base = ambiente?.equipe || JSON.parse(readFileSync(join(raiz, "equipe", "equipe.json"), "utf8"));
     this.conhecidas = base.ferramentas_conhecidas;
     this.fichas = new Map(base.agentes.map(f => [f.especialidade, f]));
     this.problemas = new Map([...this.fichas].map(([k, f]) => [k, validarFicha(f, this.conhecidas)]));
@@ -98,7 +111,7 @@ export class Agentes {
   porEspecialidade(esp) { return this.lista().find(a => a.especialidade === esp) || null; }
   ficha(a) { return this.fichas.get(a.especialidade); }
   nome(a) { return a.nome || this.ficha(a).nome_padrao; }
-  pasta(app) { if (!/^[\w.-]{1,60}$/.test(app || "")) throw new Error("Aplicativo inválido."); return join(this.projetos, app); }
+  pasta(app) { if (!/^[\w.-]{1,60}$/.test(app || "") || app === "." || app === "..") throw new Error("Aplicativo inválido."); return resolve(this.projetos, app); }
 
   publico() {
     return this.lista().map(a => { const f = this.ficha(a); return { id: a.id, figura: a.figura, especialidade: a.especialidade, nome: this.nome(a), nome_padrao: f.nome_padrao, estado: a.estado, motivo: a.motivo,
@@ -121,14 +134,15 @@ export class Agentes {
 
   // ---------- subagente do Claude Code ----------
   definicao(a) {
-    const f = this.ficha(a), md = readFileSync(join(this.raiz, "equipe", f.especialidade + ".md"), "utf8");
+    const f = this.ficha(a), modelo = this.ambiente?.spec.agentes.find(item => item.id === f.especialidade)?.modelo;
+    const md = this.ambiente?.instrucoes.get(f.especialidade) ?? readFileSync(join(this.raiz, "equipe", (modelo || f.especialidade) + ".md"), "utf8");
     const corpo = md.replace(/^---[\s\S]*?---\n/, "").replace(/<!--[\s\S]*?-->\n?/g, "").replaceAll("{{nome}}", this.nome(a)).trim();
     // Regra do serviço: a autorização compara o comando inteiro com os pré-aprovados da ficha. Comando composto nunca bate e vira pedido manual.
     const regra = "\n\nComo rodar comandos no serviço: você já está na pasta do aplicativo. Rode um comando simples por vez, sem `cd`, `&&`, `;`, `|` nem redirecionamento" +
       (f.ferramentas.pre_aprovadas.length ? " (estes rodam sem pedir: " + f.ferramentas.pre_aprovadas.map(p => p.replace(/^Bash\((.*):\*\)$/, "$1")).join(", ") + ")" : "") +
       ". Comando fora dessa lista pede autorização a uma pessoa e pode ser negado." +
       "\nChamado numa sessão do terminal (missão): o pedido traz a pasta do aplicativo. Se a pasta atual não for ela, leia e escreva por caminho absoluto e rode `git -C <pasta> …` ou `npm --prefix <pasta> …`; nunca use `cd`.";
-    return { description: f.descricao, prompt: corpo + regra, tools: f.ferramentas.disponiveis };
+    return { description: f.descricao, prompt: corpo + (this.ambiente ? "" : regra), tools: f.ferramentas.disponiveis };
   }
   arquivoSubagente(a) {
     const d = this.definicao(a);
@@ -148,22 +162,13 @@ export class Agentes {
   /** Perfil de execução usado pelo executor e pela regra de autorização. */
   perfil(a, aplicativo) {
     const f = this.ficha(a), app = aplicativo || f.perfil?.aplicativo, pasta = this.pasta(app);
+    if (this.ambiente && app !== f.perfil?.aplicativo) throw new Error("Use o aplicativo definido na ficha.");
     return { agente: a.id, especialidade: a.especialidade, nome: this.nome(a), aplicativo: app, pasta, extras: (f.perfil?.pastas_extras || []).map(p => this.pasta(p)),
       pre_aprovadas: f.ferramentas.pre_aprovadas, escrita: f.ferramentas.escrita, rede: !!f.ferramentas.rede, definicao: { [a.especialidade]: this.definicao(a) } };
   }
 
-  /** Regra antes de perguntar a você: escrita fora dos arquivos da ficha e rede desligada são negadas na hora. Devolve a mensagem de negação ou null. */
   negarAntes(perfil, ferramenta, entrada) {
-    if (!perfil) return null;
-    if (REDE.has(ferramenta) && !perfil.rede) return perfil.nome + " não tem acesso à rede na ficha.";
-    if (ESCRITA.has(ferramenta)) {
-      const alvo = entrada?.file_path || entrada?.notebook_path;
-      if (typeof alvo !== "string") return "Escrita sem arquivo definido.";
-      const abs = isAbsolute(alvo) ? resolve(alvo) : resolve(perfil.pasta, alvo), rel = relative(perfil.pasta, abs).split("\\").join("/");
-      if (!rel || rel.startsWith("..") || isAbsolute(rel)) return perfil.nome + " só escreve dentro de " + basename(perfil.pasta) + ". Arquivo pedido: " + alvo;
-      if (!casa(rel, perfil.escrita)) return perfil.nome + " não pode alterar " + rel + ". Arquivos permitidos na ficha: " + perfil.escrita.join(", ") + ". Se precisar, peça ao responsável ou amplie a ficha.";
-    }
-    return null;
+    return negarAntes(perfil, ferramenta, entrada);
   }
 
   // ---------- verificação e habilitação ----------

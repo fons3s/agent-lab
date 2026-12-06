@@ -2,42 +2,53 @@
 // Regra de ouro: o mundo só mostra o que um evento real do serviço afirmou. O que é inventado aqui é só rotina de lazer
 // (andar, café, sofá), que nunca se confunde com trabalho: trabalho sempre acontece na estação, com o monitor ligado.
 // Aparência: cores, textos e semente em tema.js; personagens sorteados em sprites.js.
+import { conectarAoVivo, FINAIS, trabalhos } from "./ao-vivo.js";
 import { pessoa } from "./sprites.js";
-import { TEMA, sementeAtual, corNum } from "./tema.js";
+import { TEMA, sementeAtual, corNum, carregarTema } from "./tema.js";
 
 const Phaser = window.Phaser;
 const $ = id => document.getElementById(id);
 const C = TEMA.cores, N = k => corNum(C[k]);
-const FINAIS = new Set(["concluida", "parcial", "cancelada", "falha", "limite", "interrompida", "encerrada"]);
-const MIN = 60_000, SEM_NOTICIA = 15 * MIN, ESQUECIDO = 60 * MIN;
 const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const SEMENTE = sementeAtual();
-document.title = TEMA.nome; $("titulo").textContent = TEMA.nome;
 
 // ---------- conexão (token no computador principal, cookie seguro fora dele) ----------
 let token = "";
 try { token = (location.hash.match(/token=([\w-]+)/) || [])[1] || sessionStorage.getItem("agentco_token") || ""; if (token) sessionStorage.setItem("agentco_token", token); } catch { /* sem armazenamento */ }
 if (location.hash) history.replaceState(null, "", location.pathname + location.search);
-let estado = null, cena = null;
+let estado = null, cena = null, aoVivo;
 const pendentes = [];
+const ambiente = await carregarTema(token);
+const SEMENTE = sementeAtual();
+document.title = TEMA.nome; $("titulo").textContent = TEMA.nome;
+$("painel").hidden = ambiente ? !ambiente.telas.ativas.includes("painel") : false;
 
 async function iniciar() {
   try {
     const r = await fetch("/api/eu", { headers: token ? { Authorization: "Bearer " + token } : {}, credentials: "same-origin" });
-    if (!r.ok) { const b = await r.json().catch(() => ({})); return avisar(b.erro || "Sem acesso ao serviço.", r.status === 401); }
+    if (!r.ok) { const b = await r.json().catch(() => ({})); return avisar(b.erro || "Sem acesso ao serviço.", b.pareado === false); }
   } catch { return avisar("O serviço não respondeu. Ele está ligado (npm start)?"); }
-  const fonte = new EventSource("/api/eventos" + (token ? "?token=" + encodeURIComponent(token) : ""));
-  const marcar = ok => { $("conexao").className = "pilula " + (ok ? "on" : "off"); $("conexao").lastElementChild.textContent = ok ? "ao vivo" : "reconectando…"; cena?.conexao(ok); };
-  fonte.addEventListener("estado", e => { marcar(true); receber(JSON.parse(e.data), null); });
-  fonte.addEventListener("evento", e => { const d = JSON.parse(e.data); receber(d.estado, d.evento); });
-  fonte.onerror = () => marcar(false);
+  aoVivo = conectarAoVivo({ token, aoEstado: receber, aoSituacao: (texto, ok, status) => {
+    $("conexao").className = "pilula " + (ok ? "on" : "off");
+    $("conexao").lastElementChild.textContent = texto;
+    cena?.conexao(ok);
+    if (status) avisar("Acesso ao serviço recusado.", status === 401);
+  } });
 }
 function avisar(texto, pareamento) {
   $("aviso").hidden = false;
-  $("avisoTexto").replaceChildren(Object.assign(document.createElement("p"), { textContent: texto }),
-    Object.assign(document.createElement("p"), { textContent: pareamento ? "No computador principal: abra o endereço completo que o serviço mostrou no terminal. Em outro aparelho: pareie pelo painel." : "" }),
-    Object.assign(document.createElement("a"), { href: "/painel", className: "botao", textContent: "Abrir painel" }));
+  $("avisoTexto").textContent = texto;
+  $("parearMundo").hidden = !pareamento;
 }
+$("parearMundo").addEventListener("submit", async e => {
+  e.preventDefault();
+  const dados = new FormData(e.currentTarget);
+  try {
+    const r = await fetch("/api/parear", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ codigo: dados.get("codigo"), nome: dados.get("nome") || "Aparelho" }) });
+    if (r.ok) location.reload();
+    else avisar((await r.json()).erro || "Não foi possível parear.", true);
+  } catch { avisar("O serviço não respondeu.", true); }
+});
 function receber(novo, evento) { estado = novo; if (cena) cena.atualizar(evento); else pendentes.push(evento); if (evento) diario(evento); }
 
 // ---------- diário em palavras simples ----------
@@ -67,21 +78,6 @@ function diario(e) {
   d.prepend(p); while (d.children.length > 40) d.lastElementChild.remove();
 }
 
-// ---------- o que cada personagem está fazendo, deduzido só de eventos ----------
-function trabalhos(st, agora) {
-  const m = new Map(), por = (id, v) => { const a = m.get(id); const peso = { espera: 4, trabalhando: 3, chamado: 2, incerto: 1 }; if (!a || peso[v.modo] > peso[a.modo]) m.set(id, v); };
-  for (const x of st.execucoes || []) {
-    const ativa = !FINAIS.has(x.estado), esperando = x.estado === "aguardando_autorizacao" && x.origem === "jogo";
-    if (ativa && x.agente && x.agente.startsWith("agt_") && agentePorId(x.agente) && x.estado !== "na_fila") por(x.agente, { modo: esperando ? "espera" : x.incerto ? "incerto" : "trabalhando", exec: x });
-    for (const j of x.ajudantes || []) {
-      if (!j.agente || j.fase === "fim") continue;
-      const idade = agora - (j.ultima || j.em);
-      if (idade > ESQUECIDO) continue;
-      por(j.agente, { modo: idade > SEM_NOTICIA ? "incerto" : j.fase === "chamado" ? "chamado" : "trabalhando", exec: x, ajudante: j });
-    }
-  }
-  return m;
-}
 const principal = st => (st.execucoes || []).find(x => x.agente === "agt_terminal" || x.agente === "agt_teste");
 
 // ---------- geometria ----------
@@ -141,7 +137,7 @@ class Escritorio extends Phaser.Scene {
     const c = MOVEIS.cafe; r(c.x - 14, c.y - 44, 28, 44, "placaFundo"); r(c.x - 12, c.y - 42, 24, 40, "cafe"); r(c.x - 8, c.y - 36, 16, 8, "tela"); r(c.x - 6, c.y - 34, 4, 3, "luzPronto");
     const a = MOVEIS.agua; r(a.x - 9, a.y - 46, 18, 20, "placaFundo"); r(a.x - 7, a.y - 44, 14, 16, "agua"); r(a.x - 10, a.y - 26, 20, 26, "placaFundo"); r(a.x - 8, a.y - 24, 16, 22, "parede");
     const m = MOVEIS.mesa; r(m.x - 50, m.y - 22, 100, 30, "placaFundo"); r(m.x - 48, m.y - 20, 96, 26, "mesaTampo"); r(m.x - 44, m.y + 8, 4, 10, "placaFundo"); r(m.x + 40, m.y + 8, 4, 10, "placaFundo");
-    for (const px of [40, 1000, 700]) { const py = px === 700 ? H - 20 : LAZER + 12; r(px - 8, py - 8, 16, 12, "placaFundo"); r(px - 6, py - 6, 12, 9, "vaso"); for (let k = 0; k < 6; k++) r(px - 10 + k * 3, py - 22 + (k % 2) * 4, 5, 14, k % 2 ? "planta" : "plantaEscura"); }
+    for (const px of [130, 1000, 700]) { const py = px === 700 ? H - 20 : LAZER + 12; r(px - 8, py - 8, 16, 12, "placaFundo"); r(px - 6, py - 6, 12, 9, "vaso"); for (let k = 0; k < 6; k++) r(px - 10 + k * 3, py - 22 + (k % 2) * 4, 5, 14, k % 2 ? "planta" : "plantaEscura"); }
     // console central da sessão principal e a prateleira de marcos
     const k = CONSOLE, gk = this.add.graphics().setDepth(k.y - 10), rk = (x, y, w, h, cor) => { gk.fillStyle(N(cor), 1); gk.fillRect(x, y, w, h); };
     rk(k.x - 56, k.y - 10, 112, 40, "placaFundo"); rk(k.x - 54, k.y - 8, 108, 36, "mesa"); rk(k.x - 54, k.y - 8, 108, 3, "mesaTampo");
@@ -215,7 +211,7 @@ class Escritorio extends Phaser.Scene {
   atualizar(evento) {
     if (!estado) return;
     if (!this.montado) return this.montar();
-    const agora = Date.now(), quem = trabalhos(estado, agora);
+    const quem = trabalhos(estado, aoVivo?.agoraServidor() ?? estado.agora);
     for (const a of estado.agentes || []) {
       if (!POSTO[a.especialidade]) continue;
       let m = this.figuras.get(a.id); if (!m) { m = this.criarFigura(a); this.figuras.set(a.id, m); }

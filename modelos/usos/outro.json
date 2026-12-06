@@ -1,0 +1,98 @@
+{
+  "versao": 1,
+  "uso": {
+    "tipo": "outro",
+    "descricao": "Acompanhar um projeto e documentar entregas",
+    "projetos": "~/projetos"
+  },
+  "agentes": [
+    {
+      "id": "apoio",
+      "nome": "Apoio",
+      "modelo": "generico",
+      "faz": [
+        "Organizar tarefas e documentar resultados"
+      ],
+      "naoFaz": [
+        "Ampliar o escopo sem aprovação"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "notas/**"
+      ],
+      "autonomia": "perguntar"
+    },
+    {
+      "id": "planejamento",
+      "nome": "Planejamento",
+      "modelo": "generico",
+      "faz": [
+        "Dividir entregas em tarefas e mapear dependências"
+      ],
+      "naoFaz": [
+        "Alterar prazos acordados"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "planos/**"
+      ],
+      "autonomia": "perguntar"
+    },
+    {
+      "id": "revisao",
+      "nome": "Revisão",
+      "modelo": "generico",
+      "faz": [
+        "Conferir entregas com os critérios definidos"
+      ],
+      "naoFaz": [
+        "Aprovar entregas em nome do responsável"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "revisoes/**"
+      ],
+      "autonomia": "perguntar"
+    }
+  ],
+  "aparencia": {
+    "nome": "Meu Espaço",
+    "placa": "MEU ESPAÇO",
+    "tema": "neutro",
+    "semente": "meu-espaco",
+    "cores": {
+      "fundo": "#f7f8fa",
+      "superficie": "#ffffff",
+      "texto": "#2b2f36",
+      "destaque": "#725d89"
+    },
+    "icone": null,
+    "referencias": []
+  },
+  "telas": {
+    "inicio": "mundo",
+    "ativas": [
+      "mundo",
+      "painel"
+    ],
+    "blocos": [
+      "autorizacoes",
+      "pedidos",
+      "equipe",
+      "desempenho",
+      "aparelhos"
+    ]
+  },
+  "autonomia": {
+    "nivel": "perguntar",
+    "execucoesParalelas": 2,
+    "sempreNegar": []
+  },
+  "componentes": {
+    "claude": true,
+    "codex": false,
+    "graphify": false,
+    "obsidian": false,
+    "tailscale": false
+  }
+}

@@ -1,11 +1,12 @@
 // Painel: equipe, estações, pedidos, autorizações, desempenho e acesso remoto. Mostra só o que o serviço afirma.
+import { conectarAoVivo, trabalhos } from "./ao-vivo.js";
 import { pessoa } from "./sprites.js";
-import { TEMA, sementeAtual } from "./tema.js";
+import { TEMA, sementeAtual, carregarTema } from "./tema.js";
 const $ = id => document.getElementById(id);
 let token = "";
 try { token = (location.hash.match(/token=([\w-]+)/) || [])[1] || sessionStorage.getItem("agentco_token") || ""; if (token) sessionStorage.setItem("agentco_token", token); } catch { /* sem armazenamento: usa só o endereço */ }
 if (location.hash) history.replaceState(null, "", location.pathname); // o token não fica à vista na barra
-let estado = null;
+let estado = null, aoVivo;
 
 const ROTULO = { na_fila: "na fila, esperando estação", preparando: "indo para a estação…", executando: "trabalhando na estação", aguardando_autorizacao: "esperando sua decisão", concluida: "voltou: concluída", parcial: "voltou: parcial", cancelada: "cancelada", falha: "voltou: falhou", limite: "parou: limite do plano", interrompida: "interrompida", encerrada: "encerrada no terminal" };
 
@@ -23,6 +24,18 @@ async function iniciar() {
     if (/Token/.test(e.message)) { $("semToken").hidden = false; return; }
     $("parear").hidden = false; if (!/pareado/.test(e.message)) alertaParear(e.message); return;
   }
+  const ambiente = await carregarTema(token);
+  if (ambiente) {
+    document.title = $("titulo").textContent = TEMA.nome + " · painel";
+    $("autonomia").textContent = "Autonomia: " + ambiente.autonomia.nivel.replace("autonomo", "autônomo");
+    $("linkMundo").hidden = !ambiente.telas.ativas.includes("mundo");
+    const blocos = new Map([...$("mundo").querySelectorAll("[data-bloco]")].map(bloco => [bloco.dataset.bloco, bloco]));
+    for (const [id, bloco] of blocos) bloco.hidden = !ambiente.telas.blocos.includes(id) || (id === "aparelhos" && !eu.local);
+    for (const id of ambiente.telas.blocos) $("mundo").append(blocos.get(id));
+    if (ambiente.tema.cores) $("aplicativo").querySelector('[value="app-demo"]').remove();
+  }
+  SEMENTE = sementeAtual();
+  $("sementeInfo").textContent = "semente: " + SEMENTE;
   $("mundo").hidden = false;
   if (eu.local) { $("acesso").hidden = false; carregarAcesso(); setInterval(carregarAcesso, 5000); }
   else {
@@ -32,6 +45,7 @@ async function iniciar() {
     $("secPedido").hidden = eu.papel !== "comandar";
   }
   conectar();
+  carregarMetricas(); setInterval(carregarMetricas, 10_000);
 }
 const alertaParear = m => { $("erroParear").textContent = m; $("erroParear").hidden = !m; };
 $("formParear").addEventListener("submit", async ev => {
@@ -68,11 +82,16 @@ $("formCodigo").addEventListener("submit", async ev => {
 });
 
 function conectar() {
-  const fonte = new EventSource("/api/eventos" + (token ? "?token=" + encodeURIComponent(token) : ""));
-  const marcar = ok => { $("conexao").className = "pilula " + (ok ? "on" : "off"); $("conexao").lastElementChild.textContent = ok ? "serviço conectado" : "reconectando…"; };
-  fonte.addEventListener("estado", e => { marcar(true); estado = JSON.parse(e.data); desenhar(); });
-  fonte.addEventListener("evento", e => { estado = JSON.parse(e.data).estado; desenhar(); });
-  fonte.onerror = () => marcar(false);
+  aoVivo = conectarAoVivo({
+    token,
+    aoEstado: novo => { estado = novo; desenhar(); },
+    aoSituacao: (texto, ok, status) => {
+      $("conexao").className = "pilula " + (ok ? "on" : "off");
+      $("conexao").lastElementChild.textContent = texto;
+      if (status && eu.local) $("semToken").hidden = false;
+      else if (status) { $("parear").hidden = false; alertaParear("Acesso ao serviço recusado."); }
+    }
+  });
 }
 
 const el = (tag, props = {}, ...filhos) => { const n = Object.assign(document.createElement(tag), props); for (const f of filhos) if (f != null) n.append(f); return n; };
@@ -104,9 +123,10 @@ function desenhar() {
   sel.value = atual;
   // autorizações
   const podeComandar = !eu || eu.local || eu.papel === "comandar";
-  $("autorizacoes").replaceChildren(...(podeComandar ? estado.autorizacoes : []).map(a => el("div", { className: "aut" },
+  const autorizacoes = podeComandar ? estado.autorizacoes : [];
+  $("autorizacoes").replaceChildren(...(autorizacoes.length ? autorizacoes.map(a => el("div", { className: "aut" },
     el("strong", { textContent: "O agente quer usar: " + a.ferramenta }), el("pre", { textContent: a.entrada }),
-    el("div", { className: "linha" }, el("button", { className: "primario", textContent: "Permitir uma vez", onclick: () => responder(a.id, "permitir") }), el("button", { className: "perigo", textContent: "Negar", onclick: () => responder(a.id, "negar") })))));
+    el("div", { className: "linha" }, el("button", { className: "primario", textContent: "Permitir uma vez", onclick: () => responder(a.id, "permitir") }), el("button", { className: "perigo", textContent: "Negar", onclick: () => responder(a.id, "negar") })))) : [el("p", { className: "dica", textContent: "Nenhuma autorização pendente." })]));
   // execuções do jogo
   const lista = estado.execucoes.filter(x => x.origem === "jogo");
   $("execucoes").replaceChildren(...(lista.length ? lista.map(cartao) : [el("p", { className: "dica", textContent: "Nenhuma ainda." })]));
@@ -126,7 +146,7 @@ const nomeEsp = esp => estado?.agentes?.find(a => a.especialidade === esp)?.nome
 const alertaEquipe = m => { $("erroEquipe").textContent = m; $("erroEquipe").hidden = !m; };
 const agir = (caminho, corpo) => api(caminho, corpo).then(() => alertaEquipe("")).catch(e => alertaEquipe(e.message));
 function desenharEquipe(podeComandar) {
-  const box = $("equipe"), ocupados = new Set(estado.execucoes.filter(x => !["concluida", "parcial", "cancelada", "falha", "limite", "interrompida", "encerrada"].includes(x.estado)).map(x => x.agente));
+  const box = $("equipe");
   for (const a of estado.agentes || []) {
     let c = box.querySelector(`[data-id="${a.id}"]`);
     if (!c) {
@@ -153,7 +173,7 @@ function desenharEquipe(podeComandar) {
       if (a.estado === "pausado") acoes.append(el("button", { textContent: "Retomar", onclick: () => agir("/api/agentes/" + a.id + "/pausar", { pausado: false }) }));
     }
     const dl = c.querySelector(".ficha"); if (!dl.childElementCount) for (const [rot, ler] of ITENS) { const val = ler(a.ficha); dl.append(el("dt", { textContent: rot }), el("dd", { textContent: [].concat(val).join(" · ") })); }
-    c.querySelector("canvas").dataset.modo = ocupados.has(a.id) ? "trabalhando" : a.estado === "habilitado" ? "parado" : "dormindo";
+    c.querySelector("canvas").dataset.repouso = a.estado === "habilitado" ? "parado" : "dormindo";
   }
   // "Para quem": personagem de teste + habilitados
   const sel = $("agente"), atual = sel.value;
@@ -177,7 +197,12 @@ function cartao(x) {
 }
 
 const alerta = m => { $("erroForm").textContent = m; $("erroForm").hidden = !m; };
-const responder = (id, decisao) => api("/api/autorizacoes/" + id, { decisao }).catch(e => alerta(e.message));
+const responder = async (id, decisao) => {
+  const erro = $("erroAutorizacao");
+  erro.hidden = true;
+  try { await api("/api/autorizacoes/" + id, { decisao }); }
+  catch (e) { erro.textContent = e.message; erro.hidden = false; }
+};
 $("form").addEventListener("submit", async ev => {
   ev.preventDefault(); alerta("");
   const texto = $("texto").value.trim(); if (!texto) return alerta("Escreva o pedido.");
@@ -200,8 +225,7 @@ async function carregarMetricas() {
 }
 
 // ---------- personagens sorteados (web/sprites.js) e estações desenhadas em pixel ----------
-const SEMENTE = sementeAtual();
-$("sementeInfo").textContent = "semente: " + SEMENTE;
+let SEMENTE = sementeAtual();
 const trocarSemente = s => { try { if (s) localStorage.setItem("agentco_semente", s); else localStorage.removeItem("agentco_semente"); } catch { /* sem armazenamento */ } location.reload(); };
 $("sortear").onclick = () => trocarSemente(Math.random().toString(36).slice(2, 8));
 $("sementePadrao").onclick = () => trocarSemente(null);
@@ -225,8 +249,10 @@ function mesa(c, ligada, espera) {
   pixel(c, 67, 40, 4, 4, C.placaFundo);
 }
 function desenharAgentes(q) {
+  const ocupados = estado && trabalhos(estado, aoVivo?.agoraServidor() ?? estado.agora);
   for (const cv of document.querySelectorAll(".agente canvas")) {
-    const modo = cv.dataset.modo || "parado", c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height);
+    const modo = ocupados?.has(cv.closest(".agente").dataset.id) ? "trabalhando" : cv.dataset.repouso;
+    const c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height);
     const f = modo === "trabalhando" ? (q % 8) / 2 : (q % 16) / 4, d = sprite(cv.dataset.esp, f, modo !== "trabalhando", q % 37 < 2 || modo === "dormindo");
     d.pintar(c, Math.round((cv.width - d.w * 2) / 2), cv.height - d.h * 2 - 4, 2, modo === "dormindo" ? 0.55 : 1);
   }
@@ -251,4 +277,3 @@ function quadro(f) {
   requestAnimationFrame(() => quadro(f + 1));
 }
 iniciar(); requestAnimationFrame(() => quadro(0));
-carregarMetricas(); setInterval(carregarMetricas, 10_000);

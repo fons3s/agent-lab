@@ -1,0 +1,98 @@
+{
+  "versao": 1,
+  "uso": {
+    "tipo": "pesquisa",
+    "descricao": "Organizar referências e sintetizar evidências",
+    "projetos": "~/projetos"
+  },
+  "agentes": [
+    {
+      "id": "analise",
+      "nome": "Análise",
+      "modelo": "generico",
+      "faz": [
+        "Organizar referências e verificar citações"
+      ],
+      "naoFaz": [
+        "Afirmar conclusões sem evidência"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "notas/**"
+      ],
+      "autonomia": "perguntar"
+    },
+    {
+      "id": "metodo",
+      "nome": "Método",
+      "modelo": "generico",
+      "faz": [
+        "Definir critérios de busca e seleção de fontes"
+      ],
+      "naoFaz": [
+        "Validar resultados sem revisão"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "metodo/**"
+      ],
+      "autonomia": "perguntar"
+    },
+    {
+      "id": "sintese",
+      "nome": "Síntese",
+      "modelo": "generico",
+      "faz": [
+        "Comparar achados e registrar lacunas de evidência"
+      ],
+      "naoFaz": [
+        "Apresentar associação como causa"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "relatorios/**"
+      ],
+      "autonomia": "perguntar"
+    }
+  ],
+  "aparencia": {
+    "nome": "Meu Espaço",
+    "placa": "MEU ESPAÇO",
+    "tema": "neutro",
+    "semente": "meu-espaco",
+    "cores": {
+      "fundo": "#f7f8fa",
+      "superficie": "#ffffff",
+      "texto": "#2b2f36",
+      "destaque": "#4c6b92"
+    },
+    "icone": null,
+    "referencias": []
+  },
+  "telas": {
+    "inicio": "mundo",
+    "ativas": [
+      "mundo",
+      "painel"
+    ],
+    "blocos": [
+      "autorizacoes",
+      "pedidos",
+      "equipe",
+      "desempenho",
+      "aparelhos"
+    ]
+  },
+  "autonomia": {
+    "nivel": "perguntar",
+    "execucoesParalelas": 2,
+    "sempreNegar": []
+  },
+  "componentes": {
+    "claude": true,
+    "codex": false,
+    "graphify": false,
+    "obsidian": false,
+    "tailscale": false
+  }
+}

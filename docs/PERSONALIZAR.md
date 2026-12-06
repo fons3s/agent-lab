@@ -1,5 +1,7 @@
 # Personalizar
 
+Nome, cores, equipe, telas e autonomia vêm do spec (`docs/AMBIENTE.md`) e não exigem editar código. Esta página é para quem quer mudar o próprio motor.
+
 ## Aparência (`web/tema.js`)
 
 - `nome`, `placa`, `convivencia`, `marcos`: textos do mundo.

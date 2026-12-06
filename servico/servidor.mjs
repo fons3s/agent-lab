@@ -1,8 +1,8 @@
 // Serviço local do serviço: a única fonte da verdade do mundo. Escuta só em 127.0.0.1; o acesso de fora passa pelo portão remoto.
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize, relative, resolve } from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Empresa, FINAIS, novoId } from "./estado.mjs";
@@ -10,20 +10,118 @@ import { Executor } from "./executor.mjs";
 import { Acesso } from "./acesso.mjs";
 import { Agentes } from "./agentes.mjs";
 import { metricas } from "./metricas.mjs";
+import { ambientePublico, carregarAmbiente, pastaAmbiente } from "./ambiente/carregar.mjs";
+import { decidir, nivelEfetivo } from "./ambiente/autonomia.mjs";
 
 const RAIZ = dirname(dirname(fileURLToPath(import.meta.url)));
 const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png" };
 const SEM_NOTICIA_MS = 10 * 60 * 1000;
+const caminhoReal = alvo => { try { return realpathSync(alvo); } catch { return alvo; } };
+const TELAS_WEB = new Map([["/mundo", "mundo"], ["/mundo.html", "mundo"], ["/painel", "painel"], ["/painel.html", "painel"]]);
 
-export function criarServico({ porta = 0, portaRemota = 0, enderecoRemoto = process.env.AGENTCO_ENDERECO || null, dados = process.env.AGENTCO_DADOS || join(homedir(), ".agent-company"), estacoes = 2, claude, pasta, modoPermissao, relogio = Date.now, projetos, pastaSubagentes } = {}) {
+export function criarHookRecebido({ empresa, agentes, relogio = Date.now }) {
+  const execTerminal = new Map();
+  for (const x of empresa.execucoes.values()) {
+    if (x.origem === "terminal" && x.sessao && empresa.sessoes.get(x.sessao)?.fim == null) execTerminal.set(x.sessao, x.id);
+  }
+  const tarefasTerminal = new Map();  // execução do terminal → (número da tarefa → título), para nomear o marco quando ela termina
+  return function hookRecebido(h) {
+    if (!h || typeof h.sessao !== "string" || !/^[\w-]{6,80}$/.test(h.sessao)) return { ok: false };
+    const s = h.sessao, agora = relogio();
+    const sessao = empresa.sessoes.get(s);
+    let atual = execTerminal.get(s);
+    const ferramenta = h.hook === "PreToolUse" || h.hook === "PostToolUse";
+    const idSub = typeof h.agenteId === "string" && /^[\w-]{4,60}$/.test(h.agenteId) ? h.agenteId : null;
+    const dono = idSub && [...empresa.execucoes.values()].find(x => x.sessao === s && x.ajudantes.some(a => a.subagente === idSub));
+    const ajuda = dono && dono.ajudantes.find(a => a.subagente === idSub);
+    const chaveFerramenta = ferramenta && typeof h.uso === "string" && h.uso
+      ? s + ":tool:" + (idSub || "") + ":" + h.uso + ":" + h.hook : undefined;
+    if (chaveFerramenta && empresa.vistos.has(chaveFerramenta)) return { ok: true };
+    if (sessao) sessao.ultima = agora;
+    if (h.hook === "SessionStart") { empresa.registrar({ tipo: "sessao_iniciada", sessao: s, origem: "terminal", cwd: h.cwd }); return { ok: true }; }
+    const pedido = h.hook === "UserPromptSubmit";
+    const fim = empresa.execucoes.get(atual)?.fim;
+    const recuperar = !atual && (ferramenta || h.hook === "SubagentStart" || h.hook === "Notification")
+      || fim != null && !idSub && ferramenta && (h.hook !== "PostToolUse" || agora - fim > 5000);
+    if (pedido || (recuperar && !dono)) {
+      if (pedido && empresa.ativa(atual)) empresa.registrar({ tipo: "execucao_fim", execucao: atual, estado: "encerrada", motivo: "Começou outro pedido na mesma sessão do terminal." });
+      atual = novoId("exe"); execTerminal.set(s, atual);
+      const doAgente = !idSub && typeof h.agente === "string" ? agentes.porEspecialidade(h.agente) : null;
+      empresa.registrar({ tipo: "pedido", execucao: atual, origem: "terminal", sessao: s, texto: pedido ? h.pedido || "(pedido feito no terminal)" : "Sessão retomada", agente: doAgente?.id || "agt_terminal" });
+      const est = empresa.livre(); if (est) empresa.registrar({ tipo: "estacao_reservada", execucao: atual, estacao: est.id });
+      empresa.registrar({ tipo: "sessao_iniciada", execucao: atual, sessao: s, origem: "terminal", cwd: h.cwd || sessao?.cwd });
+      if (pedido) return { ok: true };
+    }
+    if (idSub && (dono || atual)) {
+      atual = dono?.id || atual;
+      const a = typeof h.agente === "string" ? agentes.porEspecialidade(h.agente) : null;
+      if (ajuda?.fase === "fim") return { ok: true };
+      if (h.hook === "SubagentStop" || h.hook === "SubagentStart" || (ferramenta && !ajuda)) {
+        const fase = h.hook === "SubagentStop" ? "fim" : "inicio";
+        if (a || ajuda) empresa.registrar({ tipo: "ajudante", execucao: atual, agente: ajuda?.agente || a?.id, especialidade: ajuda?.especialidade || a?.especialidade, subagente: idSub, fase, chave: atual + ":sa:" + idSub + ":" + (fase === "fim" ? "SubagentStop" : "SubagentStart") });
+      }
+      if (h.hook === "SubagentStart" || h.hook === "SubagentStop") return { ok: true };
+    }
+    if (!empresa.ativa(atual) && !(atual && idSub && ferramenta)) {
+      if (h.hook === "SessionEnd" && sessao && sessao.fim == null) empresa.registrar({ tipo: "sessao_fim", sessao: s });
+      return { ok: true };
+    }
+    // Subagente da equipe chamado dentro da sessão (ferramenta Agent): a figura aparece como "chamado" até o SubagentStart.
+    // O fim só vale pela ferramenta quando nenhum SubagentStart se vinculou (versões antigas); senão quem diz é o SubagentStop.
+    if ((h.hook === "PreToolUse" || h.hook === "PostToolUse") && typeof h.subagente === "string") {
+      const a = agentes.porEspecialidade(h.subagente);
+      if (a && /^[\w-]{4,80}$/.test(String(h.uso || ""))) empresa.registrar({ tipo: "ajudante", execucao: atual, agente: a.id, especialidade: a.especialidade, uso: h.uso, fase: h.hook === "PreToolUse" ? "chamado" : "fim", soSemVinculo: h.hook === "PostToolUse", chave: atual + ":aj:" + h.uso + ":" + h.hook });
+    }
+    if (ferramenta) {
+      empresa.registrar({ tipo: h.hook === "PostToolUse" ? "ferramenta" : "atividade", execucao: atual, nome: h.ferramenta || "ferramenta", subagente: idSub || undefined, chave: chaveFerramenta });
+      const tf = h.tarefa;
+      if (h.hook === "PostToolUse" && tf && tf.id != null && /^[\w-]{1,20}$/.test(String(tf.id))) {
+        const nomes = tarefasTerminal.get(atual) || new Map(); tarefasTerminal.set(atual, nomes);
+        if (tf.titulo) nomes.set(String(tf.id), String(tf.titulo).slice(0, 160));
+        if (tf.status === "completed") empresa.registrar({ tipo: "etapa_concluida", execucao: atual, chave: atual + ":tarefa:" + tf.id, titulo: nomes.get(String(tf.id)) || "Etapa " + tf.id });
+      }
+      if (h.hook === "PostToolUse" && Array.isArray(h.todos)) for (const [i, t] of h.todos.entries()) if (t?.status === "completed") { const titulo = String(t.content || "Etapa " + (i + 1)).slice(0, 160); empresa.registrar({ tipo: "etapa_concluida", execucao: atual, chave: atual + ":etapa:" + (t.id || titulo), titulo }); }
+    }
+    if (h.hook === "Notification") empresa.registrar({ tipo: "atencao", execucao: atual, texto: h.mensagem || "O Claude Code está esperando você no terminal." });
+    if (h.hook === "Stop") empresa.registrar({ tipo: "execucao_fim", execucao: atual, estado: "encerrada", motivo: "O terminal encerrou a resposta. Pelo terminal não dá para confirmar se deu certo; confira lá." });
+    if (h.hook === "SessionEnd") { if (empresa.ativa(atual)) empresa.registrar({ tipo: "execucao_fim", execucao: atual, estado: "encerrada", motivo: "Sessão do terminal fechada." }); empresa.registrar({ tipo: "sessao_fim", sessao: s }); }
+    return { ok: true };
+  };
+}
+
+export function abrirEventos({ res, aparelho, clientes, estadoPublico, sequencia, acesso, relogio, agendar = setInterval, cancelar = clearInterval }) {
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
+  res.write("event: estado\ndata: " + JSON.stringify(estadoPublico()) + "\n\n");
+  clientes.add(res);
+  res.aparelho = aparelho?.id || null;
+  const pulso = agendar(() => {
+    const agora = relogio();
+    if (aparelho && (aparelho.revogado || aparelho.expira <= agora || !acesso.d.remoto)) return res.derrubar();
+    res.write("event: pulso\ndata: " + JSON.stringify({ seq: sequencia(), agora }) + "\n\n");
+  }, 10_000);
+  const soltar = () => { cancelar(pulso); clientes.delete(res); };
+  // Sai da lista antes de encerrar: assim nenhum pulso ou evento escreve numa conexão já fechada.
+  res.derrubar = () => { soltar(); res.end(); };
+  res.on("close", soltar);
+}
+
+export function criarServico({ porta = 0, portaRemota = 0, enderecoRemoto = process.env.AGENTCO_ENDERECO || null, dados = process.env.AGENTCO_DADOS || join(homedir(), ".agent-company"), estacoes, claude, pasta, modoPermissao, relogio = Date.now, projetos, pastaSubagentes, ambiente = null } = {}) {
+  ambiente = carregarAmbiente(ambiente);
+  const configPublica = ambientePublico(ambiente), autonomia = ambiente?.spec.autonomia;
+  const niveis = new Map(ambiente?.spec.agentes.map(a => [a.id, a.autonomia]));
+  estacoes = process.env.AGENTCO_ESTACOES ? Number(process.env.AGENTCO_ESTACOES) : estacoes ?? autonomia?.execucoesParalelas ?? 2;
   mkdirSync(dados, { recursive: true });
   const token = randomBytes(24).toString("base64url");
   const clientes = new Set(), esperas = new Map();
   let agentes = null;
-  const estadoPublico = () => ({ ...empresa.publico(), agentes: agentes ? agentes.publico() : [] });
-  const empresa = new Empresa({ diario: join(dados, "diario.jsonl"), estacoes, relogio, aoMudar: e => { for (const c of clientes) c.write("event: evento\ndata: " + JSON.stringify({ evento: e, estado: estadoPublico() }) + "\n\n"); } });
+  const estadoPublico = () => ({ ...empresa.publico(), seq: empresa.seq, agora: relogio(), agentes: agentes ? agentes.publico() : [] });
+  const empresa = new Empresa({ diario: join(dados, "diario.jsonl"), estacoes, relogio, aoMudar: e => {
+    if (!clientes.size) return;
+    const mensagem = "event: evento\ndata: " + JSON.stringify({ evento: e, estado: estadoPublico() }) + "\n\n";
+    for (const c of clientes) c.write(mensagem);
+  } });
   // Núcleo de agentes: cada mudança no cadastro vira um evento no diário (o mundo e a página ficam sabendo).
-  agentes = new Agentes({ dados, raiz: RAIZ, projetos, pastaSubagentes, relogio, aoMudar: ev => empresa.registrar(ev) });
+  agentes = new Agentes({ dados, raiz: RAIZ, ambiente, projetos: process.env.AGENTCO_PROJETOS || projetos, pastaSubagentes, relogio, aoMudar: ev => empresa.registrar(ev) });
   const perfis = new Map(); // execução → perfil do agente (pasta, comandos pré-aprovados, arquivos permitidos)
   let executor = null, url = "";
 
@@ -41,6 +139,7 @@ export function criarServico({ porta = 0, portaRemota = 0, enderecoRemoto = proc
         if (motivo) { empresa.registrar({ tipo: "execucao_fim", execucao: id, estado: "falha", motivo }); continue; }
         try { perfil = agentes.perfil(a, x.aplicativo); } catch (e) { empresa.registrar({ tipo: "execucao_fim", execucao: id, estado: "falha", motivo: e.message }); continue; }
         if (!existsSync(perfil.pasta)) { empresa.registrar({ tipo: "execucao_fim", execucao: id, estado: "falha", motivo: "A pasta " + perfil.pasta + " não existe." }); continue; }
+        if (autonomia) perfil.autonomia = x.verificacao || !ambiente.equipe ? "observar" : nivelEfetivo(autonomia.nivel, niveis.get(a.especialidade) ?? "observar");
       }
       perfis.set(id, perfil);
       empresa.registrar({ tipo: "estacao_reservada", execucao: id, estacao: est.id });
@@ -53,57 +152,7 @@ export function criarServico({ porta = 0, portaRemota = 0, enderecoRemoto = proc
     if (e.tipo === "execucao_fim" || e.tipo === "limite_liberado") setImmediate(andarFila);
   };
 
-  // ---------- sessões do terminal (hooks): só observadas, nunca comandadas ----------
-  const execTerminal = new Map(); // sessão -> execução observada em andamento
-  const tarefasTerminal = new Map();  // execução do terminal → (número da tarefa → título), para nomear o marco quando ela termina
-  function hookRecebido(h) {
-    if (!h || typeof h.sessao !== "string" || !/^[\w-]{6,80}$/.test(h.sessao)) return { ok: false };
-    const s = h.sessao, atual = execTerminal.get(s);
-    const sessao = empresa.sessoes.get(s); if (sessao) sessao.ultima = relogio();
-    if (h.hook === "SessionStart") { empresa.registrar({ tipo: "sessao_iniciada", sessao: s, origem: "terminal", cwd: h.cwd }); return { ok: true }; }
-    if (h.hook === "UserPromptSubmit") {
-      if (atual && empresa.ativa(atual)) empresa.registrar({ tipo: "execucao_fim", execucao: atual, estado: "encerrada", motivo: "Começou outro pedido na mesma sessão do terminal." });
-      const id = novoId("exe"); execTerminal.set(s, id);
-      const doAgente = typeof h.agente === "string" ? agentes.porEspecialidade(h.agente) : null; // sessão aberta com `claude --agent <especialidade>`
-      empresa.registrar({ tipo: "pedido", execucao: id, origem: "terminal", sessao: s, texto: h.pedido || "(pedido feito no terminal)", agente: doAgente?.id || "agt_terminal" });
-      const est = empresa.livre(); if (est) empresa.registrar({ tipo: "estacao_reservada", execucao: id, estacao: est.id });
-      empresa.registrar({ tipo: "sessao_iniciada", execucao: id, sessao: s, origem: "terminal", cwd: h.cwd });
-      return { ok: true };
-    }
-    // Subagente rodando (SubagentStart/Stop e ferramentas usadas por ele): no 2.1 ele roda em segundo plano e costuma terminar
-    // DEPOIS do Stop da sessão, então segue valendo mesmo com a resposta principal já encerrada.
-    const idSub = typeof h.agenteId === "string" && /^[\w-]{4,60}$/.test(h.agenteId) ? h.agenteId : null;
-    if (idSub && atual) {
-      const dono = [...empresa.execucoes.values()].find(x => x.sessao === s && x.ajudantes.some(a => a.subagente === idSub))?.id || atual;
-      const a = typeof h.agente === "string" ? agentes.porEspecialidade(h.agente) : null;
-      if (h.hook === "SubagentStart" || h.hook === "SubagentStop") {
-        if (a) empresa.registrar({ tipo: "ajudante", execucao: dono, agente: a.id, especialidade: a.especialidade, subagente: idSub, fase: h.hook === "SubagentStart" ? "inicio" : "fim", chave: dono + ":sa:" + idSub + ":" + h.hook });
-        return { ok: true };
-      }
-      if (!empresa.ativa(dono)) { if (h.hook === "PostToolUse" && a) empresa.registrar({ tipo: "ferramenta", execucao: dono, nome: h.ferramenta || "ferramenta", subagente: idSub }); return { ok: true }; }
-    }
-    if (!atual || !empresa.ativa(atual)) { if (h.hook === "SessionEnd") empresa.registrar({ tipo: "sessao_fim", sessao: s }); return { ok: true }; }
-    // Subagente da equipe chamado dentro da sessão (ferramenta Agent): a figura aparece como "chamado" até o SubagentStart.
-    // O fim só vale pela ferramenta quando nenhum SubagentStart se vinculou (versões antigas); senão quem diz é o SubagentStop.
-    if ((h.hook === "PreToolUse" || h.hook === "PostToolUse") && typeof h.subagente === "string") {
-      const a = agentes.porEspecialidade(h.subagente);
-      if (a && /^[\w-]{4,80}$/.test(String(h.uso || ""))) empresa.registrar({ tipo: "ajudante", execucao: atual, agente: a.id, especialidade: a.especialidade, uso: h.uso, fase: h.hook === "PreToolUse" ? "chamado" : "fim", soSemVinculo: h.hook === "PostToolUse", chave: atual + ":aj:" + h.uso + ":" + h.hook });
-    }
-    if (h.hook === "PreToolUse" || h.hook === "PostToolUse") {
-      if (h.hook === "PostToolUse") empresa.registrar({ tipo: "ferramenta", execucao: atual, nome: h.ferramenta || "ferramenta", subagente: idSub || undefined });
-      const tf = h.tarefa;
-      if (h.hook === "PostToolUse" && tf && tf.id != null && /^[\w-]{1,20}$/.test(String(tf.id))) {
-        const nomes = tarefasTerminal.get(atual) || new Map(); tarefasTerminal.set(atual, nomes);
-        if (tf.titulo) nomes.set(String(tf.id), String(tf.titulo).slice(0, 160));
-        if (tf.status === "completed") empresa.registrar({ tipo: "etapa_concluida", execucao: atual, chave: atual + ":tarefa:" + tf.id, titulo: nomes.get(String(tf.id)) || "Etapa " + tf.id });
-      }
-      if (h.hook === "PostToolUse" && Array.isArray(h.todos)) for (const [i, t] of h.todos.entries()) if (t?.status === "completed") { const titulo = String(t.content || "Etapa " + (i + 1)).slice(0, 160); empresa.registrar({ tipo: "etapa_concluida", execucao: atual, chave: atual + ":etapa:" + (t.id || titulo), titulo }); }
-    }
-    if (h.hook === "Notification") empresa.registrar({ tipo: "atencao", execucao: atual, texto: h.mensagem || "O Claude Code está esperando você no terminal." });
-    if (h.hook === "Stop") empresa.registrar({ tipo: "execucao_fim", execucao: atual, estado: "encerrada", motivo: "O terminal encerrou a resposta. Pelo terminal não dá para confirmar se deu certo; confira lá." });
-    if (h.hook === "SessionEnd") { if (empresa.ativa(atual)) empresa.registrar({ tipo: "execucao_fim", execucao: atual, estado: "encerrada", motivo: "Sessão do terminal fechada." }); empresa.registrar({ tipo: "sessao_fim", sessao: s }); }
-    return { ok: true };
-  }
+  const hookRecebido = criarHookRecebido({ empresa, agentes, relogio });
   // Sem notícia do terminal por muito tempo: o personagem não fica preso, mostra incerteza.
   const vigia = setInterval(() => { const agora = relogio(); for (const x of empresa.execucoes.values()) if (x.origem === "terminal" && !FINAIS.has(x.estado) && !x.incerto && agora - (empresa.sessoes.get(x.sessao)?.ultima || x.criada) > SEM_NOTICIA_MS) empresa.registrar({ tipo: "incerto", execucao: x.id }); }, 30_000);
 
@@ -116,19 +165,17 @@ export function criarServico({ porta = 0, portaRemota = 0, enderecoRemoto = proc
   const corpo = req => new Promise((ok, erro) => { let d = ""; req.on("data", c => { d += c; if (d.length > 200_000) { erro(new Error("grande")); req.destroy(); } }); req.on("end", () => { try { ok(d ? JSON.parse(d) : {}); } catch { erro(new Error("json")); } }); });
   const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
   const arquivoWeb = (res, pathname) => {
-    const caminho = normalize(join(RAIZ, "web", ({ "/": "mundo.html", "/painel": "painel.html" })[pathname] || pathname));
+    const pagina = normalize(pathname);
+    const tela = pagina === "/" ? configPublica.telas.inicio : TELAS_WEB.get(pagina);
+    if (tela && !configPublica.telas.ativas.includes(tela)) { res.writeHead(302, { Location: "/", "Cache-Control": "no-store" }); return res.end(); }
+    const caminho = join(RAIZ, "web", tela ? tela + ".html" : pagina);
     if (!caminho.startsWith(join(RAIZ, "web")) || !existsSync(caminho)) { res.writeHead(404); return res.end("Não encontrado"); }
     res.writeHead(200, { "Content-Type": TIPOS[extname(caminho)] || "application/octet-stream", "Content-Security-Policy": CSP, "Cache-Control": "no-cache" });
     res.end(readFileSync(caminho));
   };
-  function eventos(req, res, aparelho) {
-    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
-    res.write("event: estado\ndata: " + JSON.stringify(estadoPublico()) + "\n\n"); clientes.add(res); res.aparelho = aparelho?.id || null;
-    const pulso = setInterval(() => { if (aparelho && (aparelho.revogado || aparelho.expira < relogio() || !acesso.d.remoto)) return res.end(); res.write(": pulso\n\n"); }, 15_000);
-    res.on("close", () => { clearInterval(pulso); clientes.delete(res); });
-  }
-  acesso.aoRevogar = id => { for (const c of clientes) if (c.aparelho === id) c.end(); };
-  const fecharRemotos = () => { for (const c of clientes) if (c.aparelho) c.end(); };
+  const eventos = (req, res, aparelho) => abrirEventos({ res, aparelho, clientes, estadoPublico, sequencia: () => empresa.seq, acesso, relogio });
+  acesso.aoRevogar = id => { for (const c of clientes) if (c.aparelho === id) c.derrubar(); };
+  const fecharRemotos = () => { for (const c of clientes) if (c.aparelho) c.derrubar(); };
 
   // Comandos que mexem no mundo. `por` fica no diário: dá para saber de onde veio cada pedido e cada autorização.
   async function comando(req, res, u, por) {
@@ -145,6 +192,7 @@ export function criarServico({ porta = 0, portaRemota = 0, enderecoRemoto = proc
         const a = agentes.get(b.agente); if (!a) return json(res, 404, { erro: "Agente não encontrado." });
         if (a.estado !== "habilitado") return json(res, 409, { erro: agentes.nome(a) + " ainda não está habilitado. Rode a verificação antes." });
         agente = a.id; aplicativo = typeof b.aplicativo === "string" && b.aplicativo ? b.aplicativo : agentes.ficha(a).perfil?.aplicativo;
+        if (ambiente && aplicativo !== agentes.ficha(a).perfil?.aplicativo) return json(res, 400, { erro: "Use o aplicativo definido na ficha." });
         try { if (!existsSync(agentes.pasta(aplicativo))) return json(res, 409, { erro: "A pasta do aplicativo " + aplicativo + " não existe." }); } catch (e) { return json(res, 400, { erro: e.message }); }
       }
       const id = novoId("exe");
@@ -198,12 +246,26 @@ export function criarServico({ porta = 0, portaRemota = 0, enderecoRemoto = proc
     try {
       if (u.pathname === "/api/eu" && req.method === "GET") return json(res, 200, { local: true, papel: "dono" });
       if (u.pathname === "/api/estado" && req.method === "GET") return json(res, 200, estadoPublico());
+      if (u.pathname === "/api/ambiente" && req.method === "GET") return json(res, 200, configPublica);
       if (u.pathname === "/api/metricas" && req.method === "GET") return json(res, 200, metricas(empresa, agentes, relogio()));
       if (u.pathname === "/api/eventos" && req.method === "GET") return eventos(req, res, null);
       if (await comando(req, res, u, "principal") !== null) return;
       if (u.pathname === "/api/interno/autorizacao" && req.method === "POST") {
         const b = await corpo(req); if (!empresa.ativa(b.execucao)) return json(res, 200, { decisao: "negar", mensagem: "Execução encerrada." });
-        const negar = agentes.negarAntes(perfis.get(b.execucao), String(b.ferramenta || ""), b.entrada);
+        const perfil = perfis.get(b.execucao), ferramenta = String(b.ferramenta || "");
+        const regra = autonomia && decidir({ ...autonomia, ferramenta, entrada: b.entrada, ficha: perfil, pasta: perfil?.pasta, real: caminhoReal });
+        let negar = regra ? (regra.decisao === "negar" ? regra.motivo : null) : agentes.negarAntes(perfil, ferramenta, b.entrada);
+        const alvo = b.entrada?.file_path || b.entrada?.notebook_path;
+        if (regra && !negar && ["Write", "Edit", "NotebookEdit"].includes(ferramenta)) {
+          try {
+            const destino = resolve(perfil.pasta, alvo);
+            let existente = destino;
+            while (existente !== perfil.pasta && !lstatSync(existente, { throwIfNoEntry: false })) existente = dirname(existente);
+            const real = resolve(realpathSync(existente), relative(existente, destino));
+            negar = agentes.negarAntes({ ...perfil, pasta: realpathSync(perfil.pasta) }, ferramenta, { file_path: real });
+          } catch { negar = "Não foi possível conferir o caminho real do arquivo."; }
+        }
+        if (!negar && regra?.decisao === "permitir") return json(res, 200, { decisao: "permitir", mensagem: regra.motivo });
         if (negar) {
           const aut = novoId("aut");
           empresa.registrar({ tipo: "autorizacao_pedida", execucao: b.execucao, autorizacao: aut, ferramenta: String(b.ferramenta || "?").slice(0, 80), entrada: JSON.stringify(b.entrada ?? {}).slice(0, 2000) });
@@ -264,6 +326,7 @@ export function criarServico({ porta = 0, portaRemota = 0, enderecoRemoto = proc
       if (u.pathname === "/api/eu" && req.method === "GET") return json(res, 200, { local: false, nome: aparelho.nome, papel: aparelho.papel, expira: aparelho.expira });
       if (u.pathname === "/api/sair" && req.method === "POST") { acesso.revogar(aparelho.id, "saiu_pelo_aparelho"); return json(res, 200, { ok: true }, { "Set-Cookie": cookie("", 0) }); }
       if (u.pathname === "/api/estado" && req.method === "GET") return json(res, 200, estadoPublico());
+      if (u.pathname === "/api/ambiente" && req.method === "GET") return json(res, 200, configPublica);
       if (u.pathname === "/api/metricas" && req.method === "GET") return json(res, 200, metricas(empresa, agentes, relogio()));
       if (u.pathname === "/api/eventos" && req.method === "GET") return eventos(req, res, aparelho);
       if (req.method === "POST" && aparelho.papel !== "comandar") return json(res, 403, { erro: "Este aparelho só pode ver. Para comandar, mude o papel dele no computador principal." });
@@ -275,17 +338,17 @@ export function criarServico({ porta = 0, portaRemota = 0, enderecoRemoto = proc
   let portaRemotaReal = null;
   return new Promise(ok => servidor.listen(porta, "127.0.0.1", () => remoto.listen(portaRemota, "127.0.0.1", () => {
     url = "http://127.0.0.1:" + servidor.address().port; portaRemotaReal = remoto.address().port;
-    executor = new Executor({ empresa, claude, pasta: pasta || join(dados, "area-de-teste"), dados, url, token, mcp: join(RAIZ, "servico", "mcp-permissao.mjs"), modoPermissao });
+    executor = new Executor({ empresa, claude, pasta: pasta || join(dados, "area-de-teste"), dados, url, token, mcp: join(RAIZ, "servico", "mcp-permissao.mjs"), modoPermissao, autonomia });
     writeFileSync(join(dados, "conexao.json"), JSON.stringify({ url, token }), { mode: 0o600 });
     andarFila();
-    ok({ url, token, portaRemota: portaRemotaReal, acesso, empresa, executor, servidor, remoto, hookRecebido, fechar: () => new Promise(f => { clearInterval(vigia); for (const c of clientes) c.end(); for (const id of executor.processos.keys()) executor.cancelar(id); remoto.close(); servidor.close(f); }) });
+    ok({ url, token, portaRemota: portaRemotaReal, acesso, empresa, executor, servidor, remoto, hookRecebido, fechar: () => new Promise(f => { clearInterval(vigia); for (const c of clientes) c.derrubar(); for (const id of executor.processos.keys()) executor.cancelar(id); remoto.close(); servidor.close(f); }) });
   })));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv[1])) {
   const porta = Number(process.env.AGENTCO_PORTA || 7700);
   const falso = process.argv.includes("--falso") ? join(RAIZ, "tests", "falso-claude.mjs") : undefined;
-  const s = await criarServico({ porta, portaRemota: Number(process.env.AGENTCO_PORTA_REMOTA || porta + 1), claude: falso, estacoes: Number(process.env.AGENTCO_ESTACOES || 2), pasta: process.env.AGENTCO_PASTA, modoPermissao: process.env.AGENTCO_PERMISSAO || "default" });
+  const s = await criarServico({ porta, portaRemota: Number(process.env.AGENTCO_PORTA_REMOTA || porta + 1), claude: falso, pasta: process.env.AGENTCO_PASTA, modoPermissao: process.env.AGENTCO_PERMISSAO || "default", ambiente: pastaAmbiente() });
   console.log("Agent Company (" + (falso ? "Claude FALSO, só para ensaio" : "conexão real com o Claude Code") + ")\nAbra no navegador deste computador:\n  " + s.url + "/#token=" + s.token + "\nAcesso remoto (Tailscale Funnel): porta " + s.portaRemota + " · comando: tailscale funnel --bg " + s.portaRemota + " · " + (s.acesso.d.remoto ? "LIGADO" : "desligado (ligue na página)") + "\nClaude Code usado: " + s.executor.claude + "\nPasta onde o Claude Code trabalha nos testes: " + s.executor.pasta + "\nPara fechar: Ctrl + C");
   process.on("SIGINT", async () => { await s.fechar(); process.exit(0); });
 }

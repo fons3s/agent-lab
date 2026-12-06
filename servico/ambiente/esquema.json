@@ -1,0 +1,288 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ambiente (versão 1)",
+  "description": "O instalador normaliza espaços e cores. Também verifica contraste WCAG, IDs únicos, tela inicial ativa, hierarquia de autonomia e indícios de credenciais.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["versao", "uso", "agentes", "aparencia", "telas", "autonomia", "componentes"],
+  "properties": {
+    "versao": {"type": "integer", "const": 1},
+    "uso": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tipo", "descricao", "projetos"],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "enum": ["software", "conteudo", "pesquisa", "operacao", "outro"]
+        },
+        "descricao": {"$ref": "#/$defs/texto"},
+        "projetos": {"$ref": "#/$defs/texto"}
+      }
+    },
+    "agentes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "nome", "modelo", "faz", "naoFaz", "projeto", "escrita", "autonomia"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z-]{2,30}$"},
+          "nome": {"$ref": "#/$defs/texto"},
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "generico",
+              "coordenacao",
+              "backend-dados",
+              "interface",
+              "ia-linguagem",
+              "integracoes",
+              "seguranca",
+              "testes",
+              "entrega"
+            ]
+          },
+          "faz": {
+            "type": "array",
+            "items": {"$ref": "#/$defs/texto"},
+            "minItems": 1
+          },
+          "naoFaz": {
+            "type": "array",
+            "items": {"$ref": "#/$defs/texto"},
+            "minItems": 1
+          },
+          "projeto": {
+            "type": "string",
+            "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9_.-]{1,60}$"
+          },
+          "escrita": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^!?(?!~)(?!\\.{1,2}(?:/|$))(?=[^/]*[^/\\x00-\\x1f\\x7f\\\\:!*?\\s])(?![^/]*\\*\\*)[^/\\x00-\\x1f\\x7f\\\\:!]+(?:/(?!\\.{1,2}(?:/|$))(?:\\*\\*|(?![^/]*\\*\\*)[^/\\x00-\\x1f\\x7f\\\\:!]+))*$"
+            },
+            "uniqueItems": true,
+            "if": {"minItems": 1},
+            "then": {"contains": {"pattern": "^[^!]"}}
+          },
+          "autonomia": {"$ref": "#/$defs/nivel"}
+        }
+      },
+      "minItems": 1,
+      "maxItems": 12
+    },
+    "aparencia": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nome", "placa", "tema", "semente", "cores", "icone", "referencias"],
+      "properties": {
+        "nome": {"$ref": "#/$defs/texto"},
+        "placa": {"$ref": "#/$defs/texto"},
+        "tema": {"$ref": "#/$defs/texto"},
+        "semente": {"$ref": "#/$defs/texto"},
+        "cores": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fundo", "superficie", "texto", "destaque"],
+          "properties": {
+            "fundo": {"$ref": "#/$defs/cor"},
+            "superficie": {"$ref": "#/$defs/cor"},
+            "texto": {"$ref": "#/$defs/cor"},
+            "destaque": {"$ref": "#/$defs/cor"}
+          }
+        },
+        "icone": {
+          "type": ["string", "null"],
+          "pattern": "^[^\\s<>&]{1,12}$"
+        },
+        "referencias": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tipo", "valor", "observar"],
+            "properties": {
+              "tipo": {
+                "type": "string",
+                "enum": ["link", "arquivo", "texto"]
+              },
+              "valor": {"$ref": "#/$defs/texto"},
+              "observar": {"$ref": "#/$defs/texto"}
+            }
+          }
+        }
+      }
+    },
+    "telas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inicio", "ativas", "blocos"],
+      "properties": {
+        "inicio": {
+          "type": "string",
+          "enum": ["mundo", "painel"]
+        },
+        "ativas": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["mundo", "painel"]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "blocos": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["autorizacoes", "pedidos", "equipe", "desempenho", "aparelhos"]
+          },
+          "uniqueItems": true,
+          "contains": {"const": "autorizacoes"}
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "inicio": {"const": "mundo"}
+            }
+          },
+          "then": {
+            "properties": {
+              "ativas": {
+                "contains": {"const": "mundo"}
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "inicio": {"const": "painel"}
+            }
+          },
+          "then": {
+            "properties": {
+              "ativas": {
+                "contains": {"const": "painel"}
+              }
+            }
+          }
+        }
+      ]
+    },
+    "autonomia": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nivel", "execucoesParalelas", "sempreNegar"],
+      "properties": {
+        "nivel": {"$ref": "#/$defs/nivel"},
+        "execucoesParalelas": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "sempreNegar": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[A-Za-z_][\\w-]*|Bash\\([^()\\r\\n]+:\\*\\))$"
+          }
+        }
+      }
+    },
+    "componentes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["claude", "codex", "graphify", "obsidian", "tailscale"],
+      "properties": {
+        "claude": {"type": "boolean"},
+        "codex": {"type": "boolean"},
+        "graphify": {"type": "boolean"},
+        "obsidian": {"type": "boolean"},
+        "tailscale": {"type": "boolean"}
+      }
+    }
+  },
+  "$defs": {
+    "texto": {"type": "string", "pattern": "\\S"},
+    "cor": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+    "nivel": {
+      "type": "string",
+      "enum": ["observar", "perguntar", "equilibrado", "autonomo"]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "autonomia": {
+            "properties": {
+              "nivel": {"const": "observar"}
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "agentes": {
+            "items": {
+              "properties": {
+                "autonomia": {
+                  "enum": ["observar"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "autonomia": {
+            "properties": {
+              "nivel": {"const": "perguntar"}
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "agentes": {
+            "items": {
+              "properties": {
+                "autonomia": {
+                  "enum": ["observar", "perguntar"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "autonomia": {
+            "properties": {
+              "nivel": {"const": "equilibrado"}
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "agentes": {
+            "items": {
+              "properties": {
+                "autonomia": {
+                  "enum": ["observar", "perguntar", "equilibrado"]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

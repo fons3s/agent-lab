@@ -1,0 +1,98 @@
+{
+  "versao": 1,
+  "uso": {
+    "tipo": "operacao",
+    "descricao": "Organizar rotinas e registrar pendências",
+    "projetos": "~/projetos"
+  },
+  "agentes": [
+    {
+      "id": "rotinas",
+      "nome": "Rotinas",
+      "modelo": "generico",
+      "faz": [
+        "Atualizar listas e registrar pendências"
+      ],
+      "naoFaz": [
+        "Autorizar gastos"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "rotinas/**"
+      ],
+      "autonomia": "perguntar"
+    },
+    {
+      "id": "triagem",
+      "nome": "Triagem",
+      "modelo": "generico",
+      "faz": [
+        "Classificar solicitações e identificar prioridades"
+      ],
+      "naoFaz": [
+        "Assumir compromissos de entrega"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "triagem/**"
+      ],
+      "autonomia": "perguntar"
+    },
+    {
+      "id": "indicadores",
+      "nome": "Indicadores",
+      "modelo": "generico",
+      "faz": [
+        "Consolidar contagens e registrar tendências"
+      ],
+      "naoFaz": [
+        "Alterar registros de origem"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "indicadores/**"
+      ],
+      "autonomia": "perguntar"
+    }
+  ],
+  "aparencia": {
+    "nome": "Meu Espaço",
+    "placa": "MEU ESPAÇO",
+    "tema": "neutro",
+    "semente": "meu-espaco",
+    "cores": {
+      "fundo": "#f7f8fa",
+      "superficie": "#ffffff",
+      "texto": "#2b2f36",
+      "destaque": "#46785e"
+    },
+    "icone": null,
+    "referencias": []
+  },
+  "telas": {
+    "inicio": "mundo",
+    "ativas": [
+      "mundo",
+      "painel"
+    ],
+    "blocos": [
+      "autorizacoes",
+      "pedidos",
+      "equipe",
+      "desempenho",
+      "aparelhos"
+    ]
+  },
+  "autonomia": {
+    "nivel": "perguntar",
+    "execucoesParalelas": 2,
+    "sempreNegar": []
+  },
+  "componentes": {
+    "claude": true,
+    "codex": false,
+    "graphify": false,
+    "obsidian": false,
+    "tailscale": false
+  }
+}

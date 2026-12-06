@@ -1,0 +1,98 @@
+{
+  "versao": 1,
+  "uso": {
+    "tipo": "software",
+    "descricao": "Manter um aplicativo web",
+    "projetos": "~/projetos"
+  },
+  "agentes": [
+    {
+      "id": "interface",
+      "nome": "Interface",
+      "modelo": "interface",
+      "faz": [
+        "Criar telas e verificar acessibilidade"
+      ],
+      "naoFaz": [
+        "Publicar o aplicativo"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "web/**"
+      ],
+      "autonomia": "perguntar"
+    },
+    {
+      "id": "backend-dados",
+      "nome": "Backend",
+      "modelo": "backend-dados",
+      "faz": [
+        "Manter rotas e regras de negócio"
+      ],
+      "naoFaz": [
+        "Executar migrações em produção"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "src/**"
+      ],
+      "autonomia": "perguntar"
+    },
+    {
+      "id": "testes",
+      "nome": "Testes",
+      "modelo": "testes",
+      "faz": [
+        "Cobrir regressões com testes automatizados"
+      ],
+      "naoFaz": [
+        "Alterar o código da aplicação"
+      ],
+      "projeto": "meu-projeto",
+      "escrita": [
+        "tests/**"
+      ],
+      "autonomia": "perguntar"
+    }
+  ],
+  "aparencia": {
+    "nome": "Meu Espaço",
+    "placa": "MEU ESPAÇO",
+    "tema": "neutro",
+    "semente": "meu-espaco",
+    "cores": {
+      "fundo": "#f7f8fa",
+      "superficie": "#ffffff",
+      "texto": "#2b2f36",
+      "destaque": "#4f6bff"
+    },
+    "icone": null,
+    "referencias": []
+  },
+  "telas": {
+    "inicio": "mundo",
+    "ativas": [
+      "mundo",
+      "painel"
+    ],
+    "blocos": [
+      "autorizacoes",
+      "pedidos",
+      "equipe",
+      "desempenho",
+      "aparelhos"
+    ]
+  },
+  "autonomia": {
+    "nivel": "perguntar",
+    "execucoesParalelas": 2,
+    "sempreNegar": []
+  },
+  "componentes": {
+    "claude": true,
+    "codex": false,
+    "graphify": false,
+    "obsidian": false,
+    "tailscale": false
+  }
+}
