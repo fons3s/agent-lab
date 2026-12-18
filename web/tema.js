@@ -1,11 +1,17 @@
+import { t } from "./i18n.js";
 // Tema do mundo: nomes, rótulos, cores e a semente dos personagens. É aqui que você coloca as suas referências.
 // O padrão é neutro de propósito, como um quebra-cabeça sem imagem: as peças funcionam, a aparência é sua.
 // Dica: troque `semente` para sortear outra equipe inteira; `?semente=qualquer-coisa` na barra de endereço faz o mesmo sem editar.
+const rotulosTema = {};
+const rotTema = (chave, padrao, traducao) => rotulosTema[chave] && rotulosTema[chave] !== padrao ? rotulosTema[chave] : traducao === "comum.tema." + chave ? padrao : traducao;
 export const TEMA = {
   nome: "Agent Company",
-  placa: "AGENT COMPANY · ESTAÇÕES",
-  convivencia: "CONVIVÊNCIA",
-  marcos: "marcos do pedido",
+  get placa() { return rotTema("placa", "AGENT COMPANY · ESTAÇÕES", t("comum.tema.placa")); },
+  set placa(valor) { rotulosTema.placa = valor; },
+  get convivencia() { return rotTema("convivencia", "CONVIVÊNCIA", t("comum.tema.convivencia")); },
+  set convivencia(valor) { rotulosTema.convivencia = valor; },
+  get marcos() { return rotTema("marcos", "marcos do pedido", t("comum.tema.marcos")); },
+  set marcos(valor) { rotulosTema.marcos = valor; },
   semente: "agent-lab",
   cores: {
     fora: "#d6d9de", parede: "#eceef1", paredeRiscas: "#e2e5e9", paredeFriso: "#c4c8cf", rodape: "#b6bbc4",

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Company · Equipe e Estações</title>
+<title data-i18n="painel.tituloPagina">Agent Company · Equipe e Estações</title>
 <style>
 :root { --fundo:#eceef1; --painel:#ffffff; --fundo2:#f7f8fa; --campo:#ffffff; --botao:#f0f2f5; --linha:#d9dce2; --texto:#2b2f36; --fraco:#6b7280; --verde:#2f8f55; --azul:#3d63d8; --amarelo:#a86f00; --vermelho:#c9363b; --roxo:#4f6bff; --sobreDestaque:#ffffff; --aviso:#fff6e0; --avisoLinha:#e6c46b; color-scheme: light; }
 * { box-sizing: border-box; } [hidden] { display:none !important; }
@@ -54,82 +54,82 @@ small { color:var(--fraco); }
 <body data-tela="painel">
 <main>
   <header>
-    <h1 id="titulo">Agent Company · painel</h1>
-    <span class="linha"><small id="autonomia"></small><a href="/mundo" id="linkMundo" class="pilula">Ver o mundo</a><span id="conexao" class="pilula off"><i></i><span>desconectado</span></span></span>
+    <h1 id="titulo" data-i18n="painel.tituloInicial">Agent Company · painel</h1>
+    <span class="linha"><label for="idioma" data-i18n="comum.idioma">Idioma</label><select id="idioma"><option value="pt-BR">pt-BR</option><option value="en-US">English</option></select><small id="autonomia"></small><a href="/mundo" id="linkMundo" class="pilula" data-i18n="painel.verMundo">Ver o mundo</a><span id="conexao" class="pilula off"><i></i><span data-i18n="painel.desconectado">desconectado</span></span></span>
   </header>
-  <div id="semToken" class="aviso" hidden>Abra o endereço completo que apareceu no terminal (ele termina com <code>#token=…</code>).</div>
+  <div id="semToken" class="aviso" hidden><span data-i18n="painel.semTokenAntes">Abra o endereço completo que apareceu no terminal (ele termina com </span><code>#token=…</code>).</div>
   <section id="parear" hidden>
-    <h2>Parear este navegador</h2>
+    <h2 data-i18n="painel.parearNavegador">Parear este navegador</h2>
     <form id="formParear" class="linha" autocomplete="off">
-      <input id="codigo" placeholder="Código: XXXXX-XXXXX" maxlength="11" required autocapitalize="characters" spellcheck="false">
-      <input id="nomeAparelho" placeholder="Nome deste aparelho (ex.: PC do trabalho)" maxlength="40">
-      <button class="primario" type="submit">Parear</button>
+      <input id="codigo" placeholder="Código: XXXXX-XXXXX" data-i18n-placeholder="painel.codigoPlaceholder" maxlength="11" required autocapitalize="characters" spellcheck="false">
+      <input id="nomeAparelho" placeholder="Nome deste aparelho (ex.: PC do trabalho)" data-i18n-placeholder="painel.nomePlaceholder" maxlength="40">
+      <button class="primario" type="submit" data-i18n="painel.parear">Parear</button>
     </form>
-    <p class="dica">O código aparece no computador principal, em "Acesso remoto". Ele vale uma única vez. Depois de 5 tentativas erradas, o pareamento trava até você gerar um código novo no computador principal.</p>
+    <p class="dica" data-i18n="painel.dicaParear">O código aparece no computador principal, em "Acesso remoto". Ele vale uma única vez. Depois de 5 tentativas erradas, o pareamento trava até você gerar um código novo no computador principal.</p>
     <p id="erroParear" class="erro" hidden></p>
   </section>
   <div id="remotoInfo" class="aviso linha" hidden></div>
   <div id="limite" class="aviso" hidden></div>
   <div id="mundo" style="display:grid;gap:16px" hidden>
   <section data-bloco="autorizacoes">
-    <h2>Autorizações</h2>
+    <h2 data-i18n="painel.autorizacoes">Autorizações</h2>
     <p id="erroAutorizacao" class="erro" role="status" hidden></p>
     <div id="autorizacoes" style="display:grid;gap:10px"></div>
   </section>
   <section data-bloco="equipe">
-    <h2>Equipe</h2>
-    <p class="dica">Cada agente só entra em funcionamento depois de passar na tarefa de verificação, uma execução curta e só de leitura no aplicativo dele. Habilitado, o subagente é instalado no Claude Code e vale aqui e no terminal (<code>claude --agent &lt;especialidade&gt;</code>), com o mesmo personagem.</p>
-    <div class="linha" style="margin-bottom:10px"><button id="sortear" type="button">Sortear personagens</button><button id="sementePadrao" type="button">Voltar ao padrão</button><small id="sementeInfo"></small></div>
+    <h2 data-i18n="painel.equipe">Equipe</h2>
+    <p class="dica"><span data-i18n="painel.dicaEquipeAntes">Cada agente só entra em funcionamento depois de passar na tarefa de verificação, uma execução curta e só de leitura no aplicativo dele. Habilitado, o subagente é instalado no Claude Code e vale aqui e no terminal (</span><code>claude --agent &lt;especialidade&gt;</code><span data-i18n="painel.dicaEquipeDepois">), com o mesmo personagem.</span></p>
+    <div class="linha" style="margin-bottom:10px"><button id="sortear" type="button" data-i18n="painel.sortear">Sortear personagens</button><button id="sementePadrao" type="button" data-i18n="painel.padrao">Voltar ao padrão</button><small id="sementeInfo"></small></div>
     <div id="equipe" class="equipe"></div>
     <p id="erroEquipe" class="erro" hidden></p>
   </section>
   <div class="bloco" data-bloco="pedidos">
   <section>
-    <h2>Estações</h2>
+    <h2 data-i18n="painel.estacoes">Estações</h2>
     <div id="estacoes" class="estacoes"></div>
   </section>
   <div class="grade">
     <section id="secPedido">
-      <h2>Novo pedido</h2>
+      <h2 data-i18n="painel.novoPedido">Novo pedido</h2>
       <form id="form">
-        <textarea id="texto" maxlength="8000" placeholder="Ex.: Liste os arquivos desta pasta e diga em uma frase o que encontrou."></textarea>
+        <textarea id="texto" maxlength="8000" placeholder="Ex.: Liste os arquivos desta pasta e diga em uma frase o que encontrou." data-i18n-placeholder="painel.pedidoPlaceholder"></textarea>
         <div class="linha">
-          <label>Para quem <select id="agente"><option value="agt_teste">personagem de teste (pasta de teste)</option></select></label>
-          <label>Aplicativo <select id="aplicativo"><option value="">o do agente</option><option value="app-demo">app-demo</option></select></label>
-          <label>Sessão <select id="sessao"><option value="">nova sessão</option></select></label>
-          <button class="primario" type="submit">Mandar para a estação</button>
+          <label><span data-i18n="painel.paraQuem">Para quem</span> <select id="agente"><option value="agt_teste" data-i18n="painel.personagemTestePasta">personagem de teste (pasta de teste)</option></select></label>
+          <label><span data-i18n="painel.aplicativo">Aplicativo</span> <select id="aplicativo"><option value="" data-i18n="painel.appAgente">o do agente</option><option value="app-demo">app-demo</option></select></label>
+          <label><span data-i18n="painel.sessao">Sessão</span> <select id="sessao"><option value="" data-i18n="painel.novaSessao">nova sessão</option></select></label>
+          <button class="primario" type="submit" data-i18n="painel.mandar">Mandar para a estação</button>
         </div>
         <p id="erroForm" class="erro" hidden></p>
       </form>
     </section>
     <section>
-      <h2>Execuções</h2>
-      <div id="execucoes"><p class="dica">Nenhuma ainda.</p></div>
+      <h2 data-i18n="painel.execucoes">Execuções</h2>
+      <div id="execucoes"><p class="dica" data-i18n="painel.nenhuma">Nenhuma ainda.</p></div>
     </section>
   </div>
   <section>
-    <h2>Sessões observadas no terminal</h2>
-    <div id="terminal"><p class="dica">Instale os ganchos (<code>npm run ganchos</code>) para ver aqui as sessões que você abre no terminal.</p></div>
+    <h2 data-i18n="painel.terminal">Sessões observadas no terminal</h2>
+    <div id="terminal"><p class="dica"><span data-i18n="painel.dicaTerminalAntes">Instale os ganchos (</span><code>npm run ganchos</code><span data-i18n="painel.dicaTerminalDepois">) para ver aqui as sessões que você abre no terminal.</span></p></div>
   </section>
   </div>
   <section data-bloco="desempenho">
-    <h2>Desempenho</h2>
-    <p class="dica">Calculado só a partir do diário de eventos do serviço: nada aqui é estimado.</p>
-    <div id="desempenho" style="overflow-x:auto"><p class="dica">Sem execuções ainda.</p></div>
+    <h2 data-i18n="painel.desempenho">Desempenho</h2>
+    <p class="dica" data-i18n="painel.dicaDesempenho">Calculado só a partir do diário de eventos do serviço: nada aqui é estimado.</p>
+    <div id="desempenho" style="overflow-x:auto"><p class="dica" data-i18n="painel.semExecucoes">Sem execuções ainda.</p></div>
   </section>
   <div data-bloco="aparelhos"><section id="acesso" hidden>
-    <h2>Acesso remoto (Tailscale Funnel)</h2>
-    <div class="linha"><span id="acessoEstado" class="pilula off"><i></i><span>desligado</span></span><button id="acessoLigar" type="button"></button><small id="acessoPorta"></small></div>
+    <h2 data-i18n="painel.acesso">Acesso remoto (Tailscale Funnel)</h2>
+    <div class="linha"><span id="acessoEstado" class="pilula off"><i></i><span data-i18n="painel.desligado">desligado</span></span><button id="acessoLigar" type="button"></button><small id="acessoPorta"></small></div>
     <div id="acessoLigado" style="display:grid;gap:12px;margin-top:12px" hidden>
       <form id="formCodigo" class="linha">
-        <label>Papel <select id="papel"><option value="ver">ver</option><option value="comandar">comandar</option></select></label>
-        <label>Código vale <select id="validade"><option value="10min">10 min</option><option value="1h">1 hora</option><option value="24h">24 horas</option></select></label>
-        <label>Aparelho fica pareado <select id="duracao"><option value="1d">1 dia</option><option value="7d" selected>7 dias</option><option value="30d">30 dias</option></select></label>
-        <button class="primario" type="submit">Gerar código</button>
+        <label><span data-i18n="painel.papel">Papel</span> <select id="papel"><option value="ver" data-i18n="painel.papel.ver">ver</option><option value="comandar" data-i18n="painel.papel.comandar">comandar</option></select></label>
+        <label><span data-i18n="painel.validade">Código vale</span> <select id="validade"><option value="10min" data-i18n="painel.validade10">10 min</option><option value="1h" data-i18n="painel.validade1">1 hora</option><option value="24h" data-i18n="painel.validade24">24 horas</option></select></label>
+        <label><span data-i18n="painel.duracao">Aparelho fica pareado</span> <select id="duracao"><option value="1d" data-i18n="painel.duracao1">1 dia</option><option value="7d" selected data-i18n="painel.duracao7">7 dias</option><option value="30d" data-i18n="painel.duracao30">30 dias</option></select></label>
+        <button class="primario" type="submit" data-i18n="painel.gerarCodigo">Gerar código</button>
       </form>
       <div id="codigoGerado" class="aviso" hidden></div>
       <div id="aparelhos"></div>
-      <details><summary><small>Registro de acessos</small></summary><div id="registro" class="dica"></div></details>
+      <details><summary><small data-i18n="painel.registro">Registro de acessos</small></summary><div id="registro" class="dica"></div></details>
     </div>
   </section></div>
   </div>

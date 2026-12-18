@@ -28,23 +28,23 @@ a.botao:focus-visible, button:focus-visible { outline:2px solid var(--destaque);
 </style>
 </head>
 <body>
-<div id="jogo" aria-label="Mundo do Agent Company: escritório com a estação de cada agente, o console da sessão principal e a área de convivência"></div>
+<div id="jogo" aria-label="Mundo do Agent Company: escritório com a estação de cada agente, o console da sessão principal e a área de convivência" data-i18n-aria="mundo.mundoAria"></div>
 <div class="topo">
   <h1 id="titulo">Agent Company</h1>
-  <span class="pilula off" id="conexao"><i></i><span>conectando…</span></span>
-  <button id="menos" title="Afastar (tecla -)" aria-label="Afastar">−</button>
-  <button id="mais" title="Aproximar (tecla +)" aria-label="Aproximar">+</button>
-  <button id="centro" title="Centralizar (tecla 0)" aria-label="Centralizar">⌂</button>
-  <a class="botao" href="/painel" id="painel">Painel</a>
+  <span class="pilula off" id="conexao"><i></i><span data-i18n="mundo.conectando">conectando…</span></span>
+  <button id="menos" title="Afastar (tecla -)" data-i18n-title="mundo.afastarTitulo" aria-label="Afastar" data-i18n-aria="mundo.afastar">−</button>
+  <button id="mais" title="Aproximar (tecla +)" data-i18n-title="mundo.aproximarTitulo" aria-label="Aproximar" data-i18n-aria="mundo.aproximar">+</button>
+  <button id="centro" title="Centralizar (tecla 0)" data-i18n-title="mundo.centralizarTitulo" aria-label="Centralizar" data-i18n-aria="mundo.centralizar">⌂</button>
+  <a class="botao" href="/painel" id="painel" data-i18n="mundo.painel">Painel</a>
 </div>
-<div id="diario" aria-live="polite"><p>Aguardando eventos do serviço…</p></div>
+<div id="diario" aria-live="polite"><p data-i18n="mundo.aguardandoEventos">Aguardando eventos do serviço…</p></div>
 <div id="ficha" hidden></div>
 <div id="aviso" hidden><div>
   <p id="avisoTexto" role="status"></p>
   <form id="parearMundo" autocomplete="off" hidden>
-    <label>Código <input name="codigo" maxlength="11" required autocapitalize="characters" spellcheck="false"></label>
-    <label>Nome do aparelho <input name="nome" maxlength="40"></label>
-    <button type="submit">Parear</button>
+    <label><span data-i18n="mundo.codigo">Código</span> <input name="codigo" maxlength="11" required autocapitalize="characters" spellcheck="false"></label>
+    <label><span data-i18n="mundo.nomeAparelho">Nome do aparelho</span> <input name="nome" maxlength="40"></label>
+    <button type="submit" data-i18n="mundo.parear">Parear</button>
   </form>
 </div></div>
 <script src="vendor/phaser-3.90.0.min.js"></script>

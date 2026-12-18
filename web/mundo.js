@@ -3,6 +3,7 @@
 // (andar, café, sofá), que nunca se confunde com trabalho: trabalho sempre acontece na estação, com o monitor ligado.
 // Aparência: cores, textos e semente em tema.js; personagens sorteados em sprites.js.
 import { conectarAoVivo, FINAIS, trabalhos } from "./ao-vivo.js";
+import { carregar, t, definirPreferencias, idioma, fmtNumero, fmtDataHora, aplicarDOM } from "./i18n.js";
 import { pessoa } from "./sprites.js";
 import { TEMA, sementeAtual, corNum, carregarTema } from "./tema.js";
 
@@ -17,6 +18,16 @@ try { token = (location.hash.match(/token=([\w-]+)/) || [])[1] || sessionStorage
 if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 let estado = null, cena = null, aoVivo;
 const pendentes = [];
+async function prepararIdioma() {
+  let locale = "pt-BR";
+  try { if (localStorage.getItem("agent-lab.idioma") === "en-US") locale = "en-US"; } catch { /* sem armazenamento */ }
+  definirPreferencias({ locale });
+  await carregar("mundo");
+  document.documentElement.lang = idioma();
+  aplicarDOM(document.documentElement);
+}
+await prepararIdioma();
+const temaPadrao = { placa: TEMA.placa, convivencia: TEMA.convivencia, marcos: TEMA.marcos };
 const ambiente = await carregarTema(token);
 const SEMENTE = sementeAtual();
 document.title = TEMA.nome; $("titulo").textContent = TEMA.nome;
@@ -25,13 +36,14 @@ $("painel").hidden = ambiente ? !ambiente.telas.ativas.includes("painel") : fals
 async function iniciar() {
   try {
     const r = await fetch("/api/eu", { headers: token ? { Authorization: "Bearer " + token } : {}, credentials: "same-origin" });
-    if (!r.ok) { const b = await r.json().catch(() => ({})); return avisar(b.erro || "Sem acesso ao serviço.", b.pareado === false); }
-  } catch { return avisar("O serviço não respondeu. Ele está ligado (npm start)?"); }
+    if (!r.ok) { const b = await r.json().catch(() => ({})); return avisar(b.erro || t("mundo.semAcesso"), b.pareado === false); }
+  } catch { return avisar(t("mundo.servicoDesligado")); }
   aoVivo = conectarAoVivo({ token, aoEstado: receber, aoSituacao: (texto, ok, status) => {
     $("conexao").className = "pilula " + (ok ? "on" : "off");
-    $("conexao").lastElementChild.textContent = texto;
+    const segundos = /^reconectando · última atualização há (-?\d+) s$/.exec(texto);
+    $("conexao").lastElementChild.textContent = ok ? t("mundo.aoVivo") : segundos ? t("mundo.reconectando", { segundos: fmtNumero(Number(segundos[1])) }) : texto;
     cena?.conexao(ok);
-    if (status) avisar("Acesso ao serviço recusado.", status === 401);
+    if (status) avisar(t("mundo.acessoRecusado"), status === 401);
   } });
 }
 function avisar(texto, pareamento) {
@@ -46,35 +58,35 @@ $("parearMundo").addEventListener("submit", async e => {
     const r = await fetch("/api/parear", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ codigo: dados.get("codigo"), nome: dados.get("nome") || "Aparelho" }) });
     if (r.ok) location.reload();
-    else avisar((await r.json()).erro || "Não foi possível parear.", true);
-  } catch { avisar("O serviço não respondeu.", true); }
+    else avisar((await r.json()).erro || t("mundo.parearFalha"), true);
+  } catch { avisar(t("mundo.servicoSemResposta"), true); }
 });
 function receber(novo, evento) { estado = novo; if (cena) cena.atualizar(evento); else pendentes.push(evento); if (evento) diario(evento); }
 
 // ---------- diário em palavras simples ----------
 const agentePorId = id => estado?.agentes?.find(a => a.id === id);
-const nomeDe = id => agentePorId(id)?.nome || (id === "agt_terminal" ? "Sessão do terminal" : "Ajudante");
-const VERBOS = { Read: "lendo", Edit: "escrevendo", Write: "escrevendo", NotebookEdit: "escrevendo", Bash: "rodando comando", TaskCreate: "anotando", TaskUpdate: "anotando", TaskList: "anotando", Agent: "chamando ajuda", Task: "chamando ajuda", WebFetch: "pesquisando", WebSearch: "pesquisando", Grep: "procurando", Glob: "procurando" };
-const verbo = n => VERBOS[n] || (String(n).startsWith("mcp__") ? "usando conector" : "trabalhando");
+const nomeDe = id => agentePorId(id)?.nome || (id === "agt_terminal" ? t("mundo.sessaoTerminal") : t("mundo.ajudante"));
+const verbos = () => ({ Read: t("mundo.lendo"), Edit: t("mundo.escrevendo"), Write: t("mundo.escrevendo"), NotebookEdit: t("mundo.escrevendo"), Bash: t("mundo.rodandoComando"), TaskCreate: t("mundo.anotando"), TaskUpdate: t("mundo.anotando"), TaskList: t("mundo.anotando"), Agent: t("mundo.chamandoAjuda"), Task: t("mundo.chamandoAjuda"), WebFetch: t("mundo.pesquisando"), WebSearch: t("mundo.pesquisando"), Grep: t("mundo.procurando"), Glob: t("mundo.procurando") });
+const verbo = n => verbos()[n] || (String(n).startsWith("mcp__") ? t("mundo.usandoConector") : t("mundo.trabalhando"));
 function frase(e) {
   const x = e.execucao && estado?.execucoes?.find(v => v.id === e.execucao);
   switch (e.tipo) {
-    case "pedido": return ["Novo pedido", (e.texto || "").slice(0, 90)];
-    case "ajudante": return e.soSemVinculo ? null : e.fase === "inicio" ? [nomeDe(e.agente), "foi para a estação"] : e.fase === "fim" ? [nomeDe(e.agente), "terminou e voltou"] : e.fase === "chamado" ? [nomeDe(e.agente), "foi chamado"] : null;
-    case "etapa_concluida": return ["Marco", e.titulo || "etapa concluída"];
-    case "autorizacao_pedida": return ["Esperando você", "autorizar " + e.ferramenta];
-    case "atencao": return ["Esperando você", (e.texto || "").slice(0, 90)];
-    case "execucao_fim": return [x ? nomeDe(x.agente) : "Execução", { concluida: "concluiu", parcial: "resultado parcial", falha: "falhou", cancelada: "cancelada", limite: "limite do plano", interrompida: "interrompida", encerrada: "resposta encerrada" }[e.estado] || e.estado];
-    case "limite_liberado": return ["Plano", "limite liberado"];
-    case "incerto": return ["Sem notícia", "há mais de 10 min"];
+    case "pedido": return [t("mundo.novoPedido"), (e.texto || "").slice(0, 90)];
+    case "ajudante": return e.soSemVinculo ? null : e.fase === "inicio" ? [nomeDe(e.agente), t("mundo.foiEstacao")] : e.fase === "fim" ? [nomeDe(e.agente), t("mundo.terminouVoltou")] : e.fase === "chamado" ? [nomeDe(e.agente), t("mundo.foiChamado")] : null;
+    case "etapa_concluida": return [t("mundo.marco"), e.titulo || t("mundo.etapaConcluida")];
+    case "autorizacao_pedida": return [t("mundo.esperandoVoce"), t("mundo.autorizar", { ferramenta: e.ferramenta })];
+    case "atencao": return [t("mundo.esperandoVoce"), (e.texto || "").slice(0, 90)];
+    case "execucao_fim": return [x ? nomeDe(x.agente) : t("mundo.execucao"), { concluida: t("mundo.concluiu"), parcial: t("mundo.resultadoParcial"), falha: t("mundo.falhou"), cancelada: t("mundo.cancelada"), limite: t("mundo.limitePlanoResultado"), interrompida: t("mundo.interrompida"), encerrada: t("mundo.respostaEncerrada") }[e.estado] || e.estado];
+    case "limite_liberado": return [t("mundo.plano"), t("mundo.limiteLiberado")];
+    case "incerto": return [t("mundo.semNoticia"), t("mundo.haDezMin")];
     default: return null;
   }
 }
 function diario(e) {
   const f = frase(e); if (!f) return;
   const p = document.createElement("p"), b = document.createElement("b");
-  b.textContent = f[0]; p.append(new Date(e.em || Date.now()).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + " · ", b, " " + f[1]);
-  const d = $("diario"); if (d.firstElementChild?.textContent.startsWith("Aguardando")) d.replaceChildren();
+  b.textContent = f[0]; p.append(fmtDataHora(new Date(e.em || Date.now()), { hour: "2-digit", minute: "2-digit" }) + " · ", b, " " + f[1]);
+  const d = $("diario"); if (d.firstElementChild?.hasAttribute("data-i18n")) d.replaceChildren();
   d.prepend(p); while (d.children.length > 40) d.lastElementChild.remove();
 }
 
@@ -125,14 +137,14 @@ class Escritorio extends Phaser.Scene {
     r(-400, -400, W + 800, H + 800, "fora");
     r(0, 0, W, PAREDE, "parede"); for (let x = 0; x < W; x += 52) r(x, 14, 2, PAREDE - 22, "paredeRiscas");
     r(0, 18, W, 4, "paredeFriso"); r(0, PAREDE - 8, W, 8, "rodape");
-    const placa = texto(this, W / 2, 32, TEMA.placa, 11, C.placaTexto).setOrigin(.5, 0).setDepth(-5);
+    const placa = texto(this, W / 2, 32, (TEMA.placa === temaPadrao.placa ? t("mundo.placaPadrao") : TEMA.placa), 11, C.placaTexto).setOrigin(.5, 0).setDepth(-5);
     r(W / 2 - placa.width / 2 - 8, 29, placa.width + 16, 18, "placaFundo"); r(W / 2 - placa.width / 2 - 8, 46, placa.width + 16, 2, "placaFriso");
     for (let y = PAREDE; y < CORREDOR; y += 20) for (let x = 0; x < W; x += 20) r(x, y, 20, 20, ((x + y) / 20) % 2 ? "piso1" : "piso2");
     for (let x = 0; x < W; x += 20) r(x, PAREDE, 1, CORREDOR - PAREDE, "pisoJunta", .7);
     r(0, CORREDOR, W, 14, "faixa"); for (let x = 0; x < W; x += 16) r(x, CORREDOR + 4, 8, 6, "faixaListra");
     r(0, CORREDOR + 14, W, H - CORREDOR - 14, "convivencia");
     for (let y = CORREDOR + 20; y < H; y += 12) for (let x = (y / 12) % 2 ? 0 : 6; x < W; x += 12) r(x, y, 2, 2, "convivenciaPonto");
-    texto(this, 16, CORREDOR + 22, TEMA.convivencia, 9, C.textoFraco).setDepth(-5);
+    texto(this, 16, CORREDOR + 22, (TEMA.convivencia === temaPadrao.convivencia ? t("mundo.convivenciaPadrao") : TEMA.convivencia), 9, C.textoFraco).setDepth(-5);
     const s = MOVEIS.sofa; r(s.x - 62, s.y - 34, 124, 14, "placaFundo"); r(s.x - 60, s.y - 32, 120, 12, "sofa"); r(s.x - 66, s.y - 22, 132, 24, "placaFundo"); r(s.x - 64, s.y - 20, 128, 20, "sofa"); r(s.x - 64, s.y - 20, 128, 3, "sofaLuz");
     const c = MOVEIS.cafe; r(c.x - 14, c.y - 44, 28, 44, "placaFundo"); r(c.x - 12, c.y - 42, 24, 40, "cafe"); r(c.x - 8, c.y - 36, 16, 8, "tela"); r(c.x - 6, c.y - 34, 4, 3, "luzPronto");
     const a = MOVEIS.agua; r(a.x - 9, a.y - 46, 18, 20, "placaFundo"); r(a.x - 7, a.y - 44, 14, 16, "agua"); r(a.x - 10, a.y - 26, 20, 26, "placaFundo"); r(a.x - 8, a.y - 24, 16, 22, "parede");
@@ -143,7 +155,7 @@ class Escritorio extends Phaser.Scene {
     rk(k.x - 56, k.y - 10, 112, 40, "placaFundo"); rk(k.x - 54, k.y - 8, 108, 36, "mesa"); rk(k.x - 54, k.y - 8, 108, 3, "mesaTampo");
     rk(k.x - 50, k.y - 4, 100, 26, "tela"); this.telaLuz = this.add.rectangle(k.x + 46, k.y + 24, 6, 4, N("luzLivre")).setDepth(k.y + 3);
     r(k.x + 70, k.y - 28, 150, 6, "placaFundo"); r(k.x + 72, k.y - 27, 146, 4, "mesa"); r(k.x + 74, k.y - 22, 3, 26, "placaFundo"); r(k.x + 213, k.y - 22, 3, 26, "placaFundo");
-    texto(this, k.x + 145, k.y + 6, TEMA.marcos, 7, C.textoFraco).setOrigin(.5, 0).setDepth(-5);
+    texto(this, k.x + 145, k.y + 6, (TEMA.marcos === temaPadrao.marcos ? t("mundo.marcosPadrao") : TEMA.marcos), 7, C.textoFraco).setOrigin(.5, 0).setDepth(-5);
     for (const esp of ORDEM) this.estacoes.set(esp, this.criarEstacao(esp));
     this.limitePlaca = texto(this, W / 2, PAREDE - 26, "", 9, C.placaTexto, { backgroundColor: C.luzEspera, padding: { x: 4, y: 2 } }).setOrigin(.5).setDepth(900).setVisible(false);
   }
@@ -227,11 +239,11 @@ class Escritorio extends Phaser.Scene {
     }
     const x = principal(estado), ativa = x && !FINAIS.has(x.estado);
     this.ajudante.play(ativa ? "p_principal-andar" : "p_principal-parado", true);
-    this.telaTexto.setText(x ? (ativa ? "> " : "✓ ") + (x.texto || "").slice(0, 70) : "> aguardando pedido_");
+    this.telaTexto.setText(x ? (ativa ? "> " : "✓ ") + (x.texto || "").slice(0, 70) : t("mundo.aguardandoPedido"));
     this.telaLuz.setFillStyle(N(!x ? "luzLivre" : x.estado === "aguardando_autorizacao" ? "luzEspera" : ativa ? "luzTrabalho" : x.estado === "falha" ? "luzEspera" : "luzPronto"));
-    this.falar(this.consoleBalao, ativa && x.estado === "aguardando_autorizacao" ? "Esperando você" + (x.atencao ? ": " + x.atencao.slice(0, 50) : "") : ativa && x.incerto ? "?" : "");
+    this.falar(this.consoleBalao, ativa && x.estado === "aguardando_autorizacao" ? (x.atencao ? t("mundo.esperandoDetalhe", { detalhe: x.atencao.slice(0, 50) }) : t("mundo.esperandoVoce")) : ativa && x.incerto ? "?" : "");
     this.prateleira(x ? x.marcos : 0);
-    if (estado.limite) this.limitePlaca.setText("Limite do plano" + (estado.limite.ate ? " até " + new Date(estado.limite.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "")).setVisible(true); else this.limitePlaca.setVisible(false);
+    if (estado.limite) this.limitePlaca.setText(estado.limite.ate ? t("mundo.limiteAte", { hora: fmtDataHora(new Date(estado.limite.ate), { hour: "2-digit", minute: "2-digit" }) }) : t("mundo.limitePlano")).setVisible(true); else this.limitePlaca.setVisible(false);
     if (evento) this.reagir(evento);
     if (this.selecionado) this.ficha(this.selecionado);
   }
@@ -280,13 +292,13 @@ class Escritorio extends Phaser.Scene {
     const antes = m.modo; m.modo = modo;
     if (naEstacao(modo) && !naEstacao(antes)) {
       this.pararRotina(m); m.chegou = false;
-      this.falar(m.balao, ["Deixa comigo!", "Já vou!", "Bora!", "Chegou tarefa."][Math.floor(Math.random() * 4)], 1500);
+      this.falar(m.balao, [t("mundo.deixaComigo"), t("mundo.jaVou"), t("mundo.bora"), t("mundo.chegouTarefa")][Math.floor(Math.random() * 4)], 1500);
       const p = POSTO[m.agente.especialidade];
       this.andar(m, [{ x: m.s.x, y: CORREDOR + 22 }, { x: p.x, y: CORREDOR + 22 }, { x: p.x, y: p.pe }], () => { m.chegou = true; this.atualizar(null); });
     } else if (!naEstacao(modo) && naEstacao(antes)) {
       m.chegou = false;
       const ruim = ["falha", "parcial", "interrompida", "cancelada"].includes(m.resultado);
-      this.falar(m.balao, ruim ? "Hmm… não deu tudo." : "Pronto!", 1800);
+      this.falar(m.balao, ruim ? t("mundo.naoDeuTudo") : t("mundo.pronto"), 1800);
       if (!ruim && !calmo) this.tweens.add({ targets: m.s, y: m.s.y - 10, duration: 160, yoyo: true, repeat: 1 });
       m.resultado = null;
       this.time.delayedCall(calmo ? 300 : 900, () => { if (m.modo === modo) { const d = pontoDeLazer(), p = POSTO[m.agente.especialidade]; this.andar(m, [{ x: p.x, y: CORREDOR + 22 }, { x: d.x, y: CORREDOR + 22 }, d], () => this.rotina(m)); } });
@@ -296,10 +308,10 @@ class Escritorio extends Phaser.Scene {
   }
 
   falarModo(m) {
-    const t = m.trabalho, fixo = m.modo === "espera" ? "Esperando você" : m.modo === "incerto" || (m.desconectado && m.chegou) ? "?" : m.modo === "pausado" ? "z z z" : null;
+    const trabalho = m.trabalho, fixo = m.modo === "espera" ? t("mundo.esperandoVoce") : m.modo === "incerto" || (m.desconectado && m.chegou) ? "?" : m.modo === "pausado" ? "z z z" : null;
     if (fixo) this.falar(m.balao, fixo); else if (m.balao.fixo) this.falar(m.balao, "");
     m.s.setAlpha(m.modo === "pausado" || m.modo === "rascunho" ? .55 : 1);
-    m.etiqueta.setText(m.chegou ? (t?.ajudante?.ultimaFerramenta ? verbo(t.ajudante.ultimaFerramenta) : "") : m.agente.nome);
+    m.etiqueta.setText(m.chegou ? (trabalho?.ajudante?.ultimaFerramenta ? verbo(trabalho.ajudante.ultimaFerramenta) : "") : m.agente.nome);
   }
 
   falar(b, t, ms) {
@@ -326,7 +338,7 @@ class Escritorio extends Phaser.Scene {
     const proxima = () => { m.rotina = this.time.delayedCall(sorteio(3000, 9000), () => this.rotina(m)); };
     if (m.modo === "pausado" || m.modo === "rascunho") return proxima();
     const r = Math.random();
-    if (r < .2) this.andar(m, [{ x: MOVEIS.cafe.x - 26, y: MOVEIS.cafe.y + 8 }], () => { this.falar(m.balao, "café", 1600); proxima(); });
+    if (r < .2) this.andar(m, [{ x: MOVEIS.cafe.x - 26, y: MOVEIS.cafe.y + 8 }], () => { this.falar(m.balao, t("mundo.cafe"), 1600); proxima(); });
     else if (r < .35) this.andar(m, [{ x: MOVEIS.sofa.assentos[Math.floor(Math.random() * 3)], y: MOVEIS.sofa.y + 4 }], () => { this.falar(m.balao, "…", 1200); proxima(); });
     else if (r < .45) this.andar(m, [{ x: MOVEIS.mesa.x + (Math.random() < .5 ? -64 : 64), y: MOVEIS.mesa.y }], proxima);
     else if (r < .75) this.andar(m, [pontoDeLazer()], proxima);
@@ -341,14 +353,14 @@ class Escritorio extends Phaser.Scene {
   }
 
   ficha(m) {
-    const a = m.agente, t = m.trabalho, el = (tag, txt) => Object.assign(document.createElement(tag), { textContent: txt });
-    const fazendo = !t ? (a.estado === "habilitado" ? "Na convivência, sem trabalho agora." : a.estado === "pausado" ? "Pausado." : "Ainda não habilitado (" + a.estado + ").")
-      : t.modo === "espera" ? "Na estação, esperando sua autorização no terminal ou no painel." : t.modo === "incerto" ? "Sem notícia há mais de 15 min. Confira no terminal." : t.modo === "chamado" ? "Foi chamado e está indo para a estação." : "Trabalhando na estação.";
-    const x = t?.exec, j = t?.ajudante;
-    const botao = Object.assign(document.createElement("button"), { textContent: "×", title: "Fechar (Esc)", onclick: () => { $("ficha").hidden = true; this.selecionado = null; } });
-    botao.setAttribute("aria-label", "Fechar ficha");
+    const a = m.agente, trabalho = m.trabalho, el = (tag, txt) => Object.assign(document.createElement(tag), { textContent: txt });
+    const fazendo = !trabalho ? (a.estado === "habilitado" ? t("mundo.semTrabalho") : a.estado === "pausado" ? t("mundo.pausadoFicha") : t("mundo.naoHabilitado", { estado: a.estado }))
+      : trabalho.modo === "espera" ? t("mundo.esperandoAutorizacao") : trabalho.modo === "incerto" ? t("mundo.incertoFicha") : trabalho.modo === "chamado" ? t("mundo.chamadoFicha") : t("mundo.trabalhandoFicha");
+    const x = trabalho?.exec, j = trabalho?.ajudante;
+    const botao = Object.assign(document.createElement("button"), { textContent: "×", title: t("mundo.fecharTitulo"), onclick: () => { $("ficha").hidden = true; this.selecionado = null; } });
+    botao.setAttribute("aria-label", t("mundo.fecharFicha"));
     $("ficha").replaceChildren(botao, el("h2", a.nome), el("p", a.especialidade + " · " + (a.aplicativo || "")), el("p", fazendo),
-      x ? el("p", "Pedido: " + (x.texto || "").slice(0, 120)) : "", j ? el("p", (j.ferramentas || 0) + " ferramentas usadas" + (j.ultimaFerramenta ? " · última: " + verbo(j.ultimaFerramenta) : "")) : "");
+      x ? el("p", t("mundo.pedidoFicha", { pedido: (x.texto || "").slice(0, 120) })) : "", j ? el("p", t("mundo.ferramentasUsadas", { numero: fmtNumero(j.ferramentas || 0) }) + (j.ultimaFerramenta ? t("mundo.ultimaFerramenta", { ferramenta: verbo(j.ultimaFerramenta) }) : "")) : "");
     $("ficha").hidden = false;
   }
 }

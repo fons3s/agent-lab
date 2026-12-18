@@ -1,3 +1,4 @@
+import { t, fmtNumero } from "./i18n.js";
 export const FINAIS = new Set(["concluida", "parcial", "cancelada", "falha", "limite", "interrompida", "encerrada"]);
 const MIN = 60_000, SEM_NOTICIA = 15 * MIN, ESQUECIDO = 60 * MIN;
 
@@ -32,7 +33,7 @@ export function conectarAoVivo({
 
   function marcar(status) {
     const segundos = Math.floor((relogio() - ultimaAtualizacao) / 1000);
-    const texto = vivo ? "ao vivo" : "reconectando · última atualização há " + segundos + " s";
+    const texto = vivo ? t("comum.aoVivo") : t("comum.reconectando", { n: fmtNumero(segundos) });
     if (texto !== situacao || status) { situacao = texto; aoSituacao(texto, vivo, status); }
   }
 
